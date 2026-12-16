@@ -1,0 +1,606 @@
+/* ============================================================================
+   ANFITRIÓN · tablet o computador en horizontal, sin desplazamiento
+   A la izquierda la balotera en la nieve; a la derecha el tablero que todos
+   leen de lejos.
+   ========================================================================= */
+
+/* En un televisor o monitor grande todo el texto crece con la pantalla. */
+html { font-size: clamp(16px, 1.15vw, 28px); }
+
+/* ------------------------------------------------------------- Crear sala */
+
+.setup {
+  --forest: 60vh;
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+  padding: 24px;
+}
+.setup-box {
+  display: grid;
+  gap: 20px;
+  width: min(100%, 480px);
+  padding: 32px;
+  border-radius: 24px;
+  background: var(--paper);
+  box-shadow: 0 8px 0 #c9dde1;
+}
+.setup-box .family { color: var(--candy); font-size: min(2.5rem, 9vw); white-space: nowrap; }
+.setup-box .patterns { --on: var(--ink); --on-text: #fff; }
+.setup-back { justify-self: center; padding: 8px; color: inherit; font-weight: 600; }
+
+.patterns { --on: var(--gold); --on-text: var(--ink); display: flex; flex-wrap: wrap; gap: 8px; }
+.pattern {
+  min-height: 46px;
+  padding: 6px 16px;
+  border: 2px solid currentColor;
+  border-radius: 999px;
+  background: none;
+  color: inherit;
+  font: 600 1.0625rem var(--text);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.pattern[aria-pressed='true'] { background: var(--on); border-color: var(--on); color: var(--on-text); }
+
+/* ------------------------------------------------------------- Estructura */
+
+.host {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  height: 100dvh;
+  overflow: hidden;
+}
+.host > .lights { --h: clamp(34px, 5.4vh, 60px); }
+
+.stage {
+  --forest: 24rem;
+  position: relative;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 14px;
+  padding:
+    clamp(40px, 6.4vh, 72px) 20px
+    max(16px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+}
+
+.side {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: clamp(10px, 1.8vh, 18px);
+  padding:
+    clamp(44px, 6.8vh, 76px) max(22px, env(safe-area-inset-right))
+    max(16px, env(safe-area-inset-bottom)) 22px;
+  background: var(--panel);
+  color: #fff;
+}
+.side-title { font-size: clamp(1.75rem, 5.2vh, 3.25rem); text-align: center; }
+
+/* Sonido y pantalla completa, en las esquinas junto al tubo */
+.stage-tools {
+  position: absolute;
+  z-index: 4;
+  inset: clamp(40px, 6.4vh, 72px) 14px auto;
+  display: flex;
+  justify-content: space-between;
+  pointer-events: none;
+}
+.tool {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  min-width: 64px;
+  min-height: 56px;
+  max-width: 88px;
+  padding: 6px;
+  border: 0;
+  border-radius: 14px;
+  background: none;
+  color: #fff;
+  font: 600 .9375rem/1.1 var(--text);
+  cursor: pointer;
+  pointer-events: auto;
+}
+.tool svg { width: 28px; height: 28px; fill: currentColor; }
+.tool .waves, .tool .mute, .tool .line { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.tool .mute, .tool[aria-pressed='false'] .waves { display: none; }
+.tool[aria-pressed='false'] .mute { display: inline; }
+
+.stage-action { position: relative; display: grid; justify-items: center; gap: 14px; text-align: center; }
+.stage-action .button { width: min(100%, 23.75rem); min-height: 68px; font-size: 1.625rem; }
+.stage-action p { min-height: 1.4em; font-weight: 600; text-wrap: balance; }
+.stage-action p.is-final { font-size: 1.125rem; }
+
+/* El botón se llena a medida que gira la perilla. */
+#main-button { position: relative; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
+.main-fill { position: absolute; inset: 0; background: #fff; opacity: .6; transform: scaleX(0); transform-origin: 0 50%; }
+.main-label { position: relative; }
+
+/* --------------------------------------------------------------- Balotera */
+/* Una bola de nieve sobre una base de Papá Noel. Todo se mide con --d, el
+   diámetro de la esfera. */
+
+.machine-space { container-type: size; display: grid; place-items: center; position: relative; }
+
+.machine {
+  --d: min(88cqw, 69cqh);
+  position: relative;
+  width: calc(var(--d) * 1.06);
+  height: calc(var(--d) * 1.43);
+}
+
+.machine-tube {
+  position: absolute;
+  left: calc(var(--d) * .5);
+  top: 0;
+  width: calc(var(--d) * .148);
+  height: calc(var(--d) * .25);
+  translate: -50% 0;
+  border: solid rgb(255 255 255 / .75);
+  border-width: 0 3px;
+  border-radius: 6px 6px 0 0;
+  background: linear-gradient(90deg, rgb(255 255 255 / .5), rgb(255 255 255 / .08) 30%, rgb(255 255 255 / .08) 70%, rgb(255 255 255 / .35));
+}
+/* Anillo de la boca */
+.machine-tube::before {
+  content: '';
+  position: absolute;
+  inset: -4px -9px auto;
+  height: calc(var(--d) * .028);
+  border-radius: 99px;
+  background: var(--gold);
+}
+
+.machine-collar {
+  position: absolute;
+  z-index: 3;
+  left: calc(var(--d) * .5);
+  top: calc(var(--d) * .228);
+  width: calc(var(--d) * .24);
+  height: calc(var(--d) * .05);
+  translate: -50% 0;
+  border-radius: 99px;
+  background: linear-gradient(var(--gold), #e09b00);
+}
+
+.machine-globe {
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  top: calc(var(--d) * .245);
+  width: var(--d);
+  height: var(--d);
+}
+.machine-back, .machine-glass { position: absolute; inset: 0; border-radius: 50%; }
+/* Cielo claro de invierno y un montón de nieve al fondo: ninguna balota se pierde. */
+.machine-back {
+  background:
+    radial-gradient(ellipse 62% 20% at 50% 97%, #fff 88%, rgb(255 255 255 / 0) 100%),
+    radial-gradient(circle at 50% 34%, #cfe7f1 0, #93c1d6 56%, #5a92ae 100%);
+}
+.machine-glass {
+  border: 3px solid rgb(255 255 255 / .85);
+  background:
+    radial-gradient(ellipse 26% 15% at 29% 19%, rgb(255 255 255 / .9), rgb(255 255 255 / 0) 100%),
+    radial-gradient(ellipse 9% 5% at 72% 83%, rgb(255 255 255 / .7), rgb(255 255 255 / 0) 100%),
+    radial-gradient(circle at 50% 50%, rgb(255 255 255 / 0) 60%, rgb(255 255 255 / .3) 88%, rgb(6 50 60 / .3) 100%);
+  pointer-events: none;
+}
+
+/* Espacio 3D: un punto en el centro de la esfera; las balotas salen de ahí. */
+.machine-balls {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0;
+  height: 0;
+  perspective: calc(var(--d) * 2.3);
+  transform-style: preserve-3d;
+}
+.machine-balls .ball {
+  position: absolute;
+  left: calc(var(--s) / -2);
+  top: calc(var(--s) / -2);
+  will-change: transform;
+}
+.machine-balls .ball-face { will-change: transform; }
+.globe-flake {
+  position: absolute;
+  width: calc(var(--d) * var(--size));
+  height: calc(var(--d) * var(--size));
+  margin: calc(var(--d) * var(--size) / -2);
+  border-radius: 50%;
+  background: #fff;
+  will-change: transform;
+}
+
+/* Base: traje rojo, ribete blanco y cinturón con hebilla */
+.machine-base {
+  position: absolute;
+  z-index: 2;
+  left: calc(var(--d) * .13);
+  bottom: 0;
+  width: calc(var(--d) * .74);
+  height: calc(var(--d) * .25);
+  border-radius: calc(var(--d) * .05) calc(var(--d) * .05) calc(var(--d) * .03) calc(var(--d) * .03);
+  background: linear-gradient(90deg, #a5121b, var(--candy) 22%, #ee3a44 46%, var(--candy) 72%, #a5121b);
+}
+.machine-base::before, .machine-base::after {
+  content: '';
+  position: absolute;
+  left: -5%;
+  right: -5%;
+  height: 25%;
+  border-radius: 99px;
+  background: linear-gradient(#fff, #d5e4e8);
+}
+.machine-base::before { top: -5%; }
+.machine-base::after { bottom: 0; left: -8%; right: -8%; height: 28%; }
+.machine-belt { position: absolute; inset: 29% 0 37%; background: #17110d; }
+.machine-belt::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: calc(var(--d) * .125);
+  height: calc(var(--d) * .1);
+  translate: -50% -50%;
+  border: calc(var(--d) * .02) solid var(--gold);
+  border-radius: calc(var(--d) * .02);
+  background: #17110d;
+}
+
+.machine-hit {
+  position: absolute;
+  z-index: 4;
+  inset: 0;
+  border: 0;
+  border-radius: 48% 48% 10% 10%;
+  background: none;
+  cursor: pointer;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* --------------------------------------------------------------- La perilla */
+/* Un bastón de caramelo que gira sobre un eje dorado. Todo el círculo se puede
+   agarrar, no solo la bolita. */
+
+.crank {
+  position: absolute;
+  z-index: 5;
+  left: calc(var(--d) * .62);
+  bottom: calc(var(--d) * -.055);
+  width: calc(var(--d) * .44);
+  height: calc(var(--d) * .44);
+  border-radius: 50%;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.crank.is-grabbed { cursor: grabbing; }
+/* Aro que invita a girar: solo cuando hace falta una balota */
+.crank::before {
+  content: '';
+  position: absolute;
+  inset: 3%;
+  border: 3px dashed var(--gold);
+  border-radius: 50%;
+  opacity: 0;
+  transition: opacity .3s;
+}
+.crank.is-ready::before { opacity: .9; animation: invite 14s linear infinite; }
+.crank.is-grabbed::before { animation-play-state: paused; }
+@keyframes invite { to { transform: rotate(360deg); } }
+
+.crank-arm { position: absolute; inset: 0; will-change: transform; }
+.crank-arm::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 50%;
+  width: 14%;
+  height: 40%;
+  translate: -50% 0;
+  border-radius: 99px;
+  background: repeating-linear-gradient(-38deg, #fff 0 14%, var(--candy) 14% 28%);
+  box-shadow: 0 0 0 2px rgb(4 20 14 / .25);
+}
+.crank-knob {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 27%;
+  height: 27%;
+  translate: -50% 0;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 34% 26%, rgb(255 255 255 / .9) 0, rgb(255 255 255 / 0) 34%),
+    radial-gradient(circle at 42% 36%, rgb(90 50 0 / 0) 45%, rgb(90 50 0 / .5) 100%),
+    var(--gold);
+  box-shadow: 0 3px 8px rgb(4 20 14 / .45);
+}
+.crank-hub {
+  position: absolute;
+  inset: 40%;
+  border: calc(var(--d) * .012) solid #fff;
+  border-radius: 50%;
+  background: radial-gradient(circle at 38% 32%, #2f6b56, var(--panel) 70%);
+  box-shadow: 0 2px 6px rgb(4 20 14 / .5);
+}
+
+/* ----------------------------------------------------------- Sala de espera */
+
+.lobby {
+  display: grid;
+  grid-template-columns: minmax(0, auto) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: clamp(14px, 2.6vh, 24px) 28px;
+  min-height: 0;
+}
+.lobby-qr { width: min(40vh, 25vw); }
+.lobby-qr svg, .strip-qr svg { display: block; width: 100%; height: auto; border-radius: 14px; }
+.lobby-info { align-self: center; }
+.lobby-step { font-size: 1.25rem; color: var(--panel-text); }
+.lobby-step strong { color: #fff; overflow-wrap: anywhere; }
+.lobby-code {
+  margin: 4px 0 14px;
+  color: var(--gold);
+  font: 400 clamp(3rem, 7vw, 7rem)/1 var(--display);
+  letter-spacing: .04em;
+}
+.lobby-label { margin-bottom: 10px; font-size: 1.125rem; font-weight: 600; }
+
+.lobby-players {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 0;
+  padding-top: 14px;
+  border-top: 2px solid var(--panel-raised);
+}
+.lobby-players ul { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 8px; overflow-y: auto; }
+.lobby-players li {
+  padding: 6px 16px;
+  border-radius: 999px;
+  background: var(--panel-raised);
+  font-size: 1.25rem;
+  font-weight: 600;
+  animation: pop .35s var(--ease-out);
+}
+@keyframes pop { from { transform: scale(0); } }
+
+/* ------------------------------------------------------ Historial y tablero */
+
+.live { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: clamp(10px, 2vh, 20px); min-height: 0; }
+
+.history { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: clamp(96px, 20vh, 172px); }
+.history ol { display: flex; align-items: center; gap: clamp(8px, 1.2vw, 16px); margin: 0; padding: 0; list-style: none; }
+.history li { --s: clamp(46px, 9vh, 82px); display: grid; justify-items: center; gap: 6px; }
+.history li:first-child { --s: clamp(72px, 14.5vh, 134px); margin-right: 6px; }
+#history:empty::before { content: 'Aquí verás las últimas 5 balotas.'; font-size: 1.25rem; font-weight: 600; color: var(--panel-text); }
+.history-name { font-weight: 700; font-size: 1.0625rem; color: var(--panel-text); }
+.history li:first-child .history-name { font: 400 1.375rem/1 var(--display); color: #fff; }
+.history ol.is-landing li:first-child { opacity: 0; }
+
+.counter { text-align: right; font-size: 1.25rem; font-weight: 600; color: var(--panel-text); white-space: nowrap; }
+.counter strong { display: block; font: 400 clamp(2.5rem, 7.6vh, 4.75rem)/.95 var(--display); color: #fff; }
+
+.board {
+  container-type: size;
+  display: grid;
+  grid-template-columns: 1.25fr repeat(15, 1fr);
+  grid-template-rows: repeat(5, minmax(0, 1fr));
+  gap: clamp(3px, .45vw, 7px);
+  min-height: 0;
+}
+.board-letter, .board-cell {
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  font-family: var(--display);
+  line-height: 1;
+}
+.board-letter { font-size: min(5cqw, 13cqh); }
+.board-cell { font-size: min(3cqw, 9.5cqh); background: var(--panel-raised); color: #8fbdab; }
+
+[data-letter='B']:is(.board-letter, .board-cell.is-called, .check-letters span) { background: var(--ball-b); color: #fff; }
+[data-letter='I']:is(.board-letter, .board-cell.is-called, .check-letters span) { background: var(--ball-i); color: #fff; }
+[data-letter='N']:is(.board-letter, .board-cell.is-called, .check-letters span) { background: var(--ball-n); color: var(--ink); }
+[data-letter='G']:is(.board-letter, .board-cell.is-called, .check-letters span) { background: var(--ball-g); color: #fff; }
+[data-letter='O']:is(.board-letter, .board-cell.is-called, .check-letters span) { background: var(--ball-o); color: var(--ink); }
+
+/* La recién salida aparece de golpe y queda latiendo hasta la siguiente. */
+.board-cell.is-current {
+  z-index: 1;
+  animation: light-up .4s var(--ease-out), current .7s .4s ease-in-out infinite alternate;
+}
+@keyframes light-up { from { transform: scale(1.7); } }
+@keyframes current { from { transform: scale(1); } to { transform: scale(1.2); } }
+
+/* ------------------------------------------------------------ Franja de abajo */
+
+.strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  padding-top: 14px;
+  border-top: 2px solid var(--panel-raised);
+  color: var(--panel-text);
+}
+.strip-join { display: flex; align-items: center; gap: 14px; line-height: 1.25; }
+.strip-qr { width: clamp(88px, 14vh, 128px); }
+.strip-code { font: 400 2.25rem/1 var(--display); color: var(--gold); letter-spacing: .04em; }
+.strip-info { max-width: 19ch; margin-left: 6px; }
+.strip-info strong { color: #fff; }
+.strip-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+.strip-buttons .button { padding-inline: .9em; }
+
+/* ------------------------------------------------------- Balota recién salida */
+
+.reveal { position: fixed; z-index: 20; inset: 0; display: grid; place-items: center; }
+.reveal-shade { position: absolute; inset: 0; background: rgb(3 24 18 / .72); opacity: 0; }
+.reveal-ball { --s: min(70vh, 62vw); position: relative; }
+.reveal-ball .ball { will-change: transform; }
+
+/* ------------------------------------------------- Verificación de un bingo */
+/* Dorado: marcada por el jugador. Verde: sí salió. Rojo: no ha salido. */
+
+.check {
+  position: fixed;
+  z-index: 25;
+  inset: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 30rem);
+  place-content: center;
+  align-items: center;
+  gap: clamp(24px, 5vw, 80px);
+  padding: 28px;
+  background: radial-gradient(ellipse 90% 80% at 40% 45%, var(--sky-light), var(--panel) 80%);
+  color: #fff;
+  animation: check-in .35s var(--ease-out);
+}
+@keyframes check-in { from { opacity: 0; } }
+.check-sheet {
+  width: min(76vh, 46vw);
+  padding: clamp(10px, 1.8vh, 20px);
+  border-radius: 24px;
+  background: var(--paper);
+  animation: sheet-in .5s var(--ease-out);
+}
+@keyframes sheet-in { from { transform: translateY(60vh) rotate(-5deg); } }
+.check-letters, .check-card { display: grid; grid-template-columns: repeat(5, 1fr); gap: clamp(4px, .8vh, 8px); }
+.check-letters { margin-bottom: clamp(6px, 1vh, 10px); }
+.check-letters span { padding: .22em 0; border-radius: 10px; font: 400 clamp(1.25rem, 4.2vh, 2.5rem)/1 var(--display); text-align: center; }
+.check-letters [data-letter='N'] { box-shadow: inset 0 0 0 2px var(--ink); }
+.check-card span {
+  position: relative;
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: #efe9dc;
+  color: var(--ink);
+  font: 400 clamp(1rem, 5vh, 3rem)/1 var(--display);
+  transition: background .2s;
+}
+.check-card span:nth-child(13) { font-size: clamp(.75rem, 2.8vh, 1.5rem); }
+.check-card .is-marked { background: #ffd970; }
+.check-card .is-right, .check-card .is-wrong { color: #fff; animation: stamp .35s var(--ease-out); }
+.check-card .is-right { background: #0f8a41; }
+.check-card .is-wrong { background: var(--ball-i); }
+.check-card .is-wrong::after {
+  content: '';
+  position: absolute;
+  inset: 12%;
+  background:
+    linear-gradient(45deg, transparent 47%, rgb(255 255 255 / .45) 47% 53%, transparent 53%);
+}
+@keyframes stamp { from { transform: scale(1.35); } }
+
+.check-text { display: grid; justify-items: start; gap: clamp(14px, 3vh, 28px); }
+.check-text h2 { font-size: clamp(2rem, 6.4vh, 4rem); overflow-wrap: anywhere; }
+#check-name { color: var(--gold); }
+.check-verdict {
+  min-height: 1.9em;
+  padding: .4em .7em;
+  font: 400 clamp(1.25rem, min(4.2vh, 2.6vw), 2.75rem)/1.1 var(--display);
+  border-radius: 16px;
+}
+.check-verdict:empty { visibility: hidden; }
+.check[data-result='valid'] .check-verdict { background: #0f8a41; animation: stamp .35s var(--ease-out); }
+.check[data-result='invalid'] .check-verdict { background: var(--ball-i); animation: stamp .35s var(--ease-out); }
+.check-detail { min-height: 4.2em; font-size: clamp(1.25rem, 3.4vh, 2rem); font-weight: 600; text-wrap: balance; }
+.check .button-main { padding-inline: 1.4em; }
+
+/* ------------------------------------------------------------------ Ganador */
+
+.winner {
+  position: fixed;
+  z-index: 30;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  padding: 20px;
+  background: repeating-conic-gradient(from 0deg at 50% 50%, #c9182a 0 9deg, #b01020 9deg 18deg);
+  color: #fff;
+  text-align: center;
+}
+.winner-box { position: relative; z-index: 1; display: grid; justify-items: center; gap: clamp(8px, 1.8vh, 18px); max-width: 100%; }
+.winner-shout { font: 400 clamp(1.75rem, 6vh, 3.25rem)/1 var(--display); color: var(--gold); animation: shout .6s var(--ease-out); }
+@keyframes shout { from { transform: scale(3); opacity: 0; } }
+.winner h2 { font-size: clamp(2.75rem, 13vh, 7.5rem); overflow-wrap: anywhere; }
+#winner-detail { font-size: 1.375rem; font-weight: 600; }
+.winner-card {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 3px;
+  width: min(34vh, 80vw);
+  padding: 10px;
+  border-radius: 16px;
+  background: var(--paper);
+}
+.winner-card span {
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  font: 400 clamp(.625rem, 2.3vh, 1.25rem)/1 var(--display);
+  color: #8b9c94;
+}
+.winner-card span.is-hit { color: var(--ink); background: #ffd970; }
+.winner-card span.is-winning { background: #0f8a41; color: #fff; }
+.winner-buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 6px; }
+.winner-buttons .button-main { padding-inline: 1.4em; }
+.winner-buttons .button-quiet { min-height: 64px; border-radius: 20px; }
+
+/* Sobre el panel oscuro, el aviso va en papel para que se lea. */
+.toast:not(.is-error) { background: var(--paper); color: var(--ink); }
+.toast { font-size: 1.25rem; }
+
+/* ---------------------------------------------------------- Confirmaciones */
+
+.confirm {
+  width: min(92vw, 460px);
+  padding: 28px;
+  border: 0;
+  border-radius: 24px;
+  background: var(--paper);
+  color: var(--ink);
+}
+.confirm::backdrop { background: rgb(3 24 18 / .72); }
+.confirm h2 { font-size: 1.5rem; }
+.confirm p { margin: 12px 0 22px; font-size: 1.125rem; }
+.confirm-buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
+
+.offline {
+  position: fixed;
+  z-index: 40;
+  top: 14px;
+  left: 50%;
+  translate: -50% 0;
+  padding: 8px 18px;
+  border-radius: 999px;
+  background: #b3121a;
+  color: #fff;
+  font-weight: 600;
+}
+
+/* --------------------------------------------- Tablet vertical o ventana angosta */
+
+@media (max-aspect-ratio: 1/1) {
+  .host { grid-template-columns: minmax(0, 1fr); grid-template-rows: 48dvh auto; height: auto; min-height: 100dvh; overflow: visible; }
+  .side { grid-template-rows: auto auto auto; align-content: start; padding-top: 20px; }
+  .board { aspect-ratio: 16 / 6; }
+  .lobby-qr { width: min(38vw, 300px); }
+  .lobby-players ul { max-height: 30vh; }
+  .check { grid-template-columns: minmax(0, auto); justify-items: center; text-align: center; }
+  .check-sheet { width: min(54vh, 86vw); }
+  .check-text { justify-items: center; }
+  .check-verdict { font-size: min(5.4vw, 3rem); }
+}

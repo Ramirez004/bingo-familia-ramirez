@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Mi cartón · Bingo Familia Ramirez</title>
+  <meta name="theme-color" content="#0b3d2e">
+  <link rel="icon" href="img/icono.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Bowlby+One&family=Oleo+Script+Swash+Caps:wght@700&display=swap">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/player.css">
+</head>
+<body class="scenery">
+  <div class="snow" id="snow" aria-hidden="true"></div>
+  <div class="lights" id="lights" aria-hidden="true"></div>
+
+  <!-- 1 · Recuperando la sesión -->
+  <main class="view view-loading" id="view-loading">
+    <p>Buscando tu cartón…</p>
+  </main>
+
+  <!-- 2 · Entrar -->
+  <main class="view view-join" id="view-join" hidden>
+    <h1 class="family">Bingo Familia Ramirez</h1>
+    <div class="sheet">
+      <p class="notice" id="join-notice" hidden></p>
+      <form id="join-form" novalidate>
+        <label class="field">
+          <span>Código de la sala</span>
+          <input class="input-code" id="join-code" maxlength="6" placeholder="K7QF"
+                 autocomplete="off" autocapitalize="characters" spellcheck="false">
+        </label>
+        <label class="field">
+          <span>Tu nombre</span>
+          <input id="join-name" maxlength="20" placeholder="Como quieres que te anuncien" autocomplete="given-name">
+        </label>
+        <p class="form-error" id="join-error" role="alert" hidden></p>
+        <button class="button button-main" id="join-button">Recibir mi cartón</button>
+      </form>
+    </div>
+  </main>
+
+  <!-- 3 · Llegó con la partida empezada: espera la siguiente ronda -->
+  <main class="view view-queue" id="view-queue" hidden>
+    <div class="sheet">
+      <div class="queue-ball" id="queue-ball"></div>
+      <h1>La partida ya empezó</h1>
+      <p>Van <strong id="queue-count">0</strong> balotas. Deja esta pantalla abierta: recibirás tu cartón cuando empiece la próxima ronda.</p>
+      <button class="button button-quiet" id="queue-cancel">Entrar a otra sala</button>
+    </div>
+  </main>
+
+  <!-- 4 · Jugando -->
+  <main class="view view-game" id="view-game" hidden>
+    <header class="game-header">
+      <div class="game-who">
+        <h1 class="family">Bingo Familia Ramirez</h1>
+        <p><strong id="game-name"></strong> <span>Sala <b id="game-code"></b></span></p>
+      </div>
+      <button class="link-button" id="leave-button">Salir</button>
+    </header>
+
+    <section class="call" aria-label="Último número cantado">
+      <div class="call-ball" id="call-ball"></div>
+      <div class="call-info">
+        <p class="call-text" id="call-text" aria-live="polite"></p>
+        <ol class="call-recent" id="call-recent" aria-label="Balotas anteriores"></ol>
+      </div>
+    </section>
+
+    <section class="card" aria-label="Tu cartón">
+      <div class="card-head" aria-hidden="true">
+        <span data-letter="B">B</span><span data-letter="I">I</span><span data-letter="N">N</span><span data-letter="G">G</span><span data-letter="O">O</span>
+      </div>
+      <div class="card-grid" id="card-grid"></div>
+    </section>
+
+    <footer class="game-footer">
+      <p id="game-hint" aria-live="polite"></p>
+      <button class="button button-main bingo-button" id="bingo-button">¡BINGO!</button>
+    </footer>
+
+    <div class="offline" id="offline" role="status" hidden>Reconectando…</div>
+  </main>
+
+  <div class="toast" id="toast" role="status"></div>
+
+  <script src="js/archivo-local.js"></script>
+  <script type="module" src="js/player.js"></script>
+</body>
+</html>

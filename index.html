@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Bingo Familia Ramirez</title>
+  <meta name="description" content="Bingo navideño de 75 balotas: la balotera en la pantalla grande y los cartones en el celular.">
+  <meta name="theme-color" content="#0b3d2e">
+  <link rel="icon" href="img/icono.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Bowlby+One&family=Oleo+Script+Swash+Caps:wght@700&display=swap">
+  <link rel="stylesheet" href="css/base.css">
+</head>
+<body>
+  <main class="landing scenery">
+    <div class="snow" id="snow" aria-hidden="true"></div>
+    <div class="lights" id="lights" aria-hidden="true"></div>
+
+    <!-- BINGO: cinco balotas colgadas como esferas de árbol -->
+    <h1 class="title" aria-label="Bingo Familia Ramirez">
+      <span class="wordmark" aria-hidden="true">
+        <span class="hanging"><span class="ball" data-letter="B"><span class="ball-face"><span class="ball-letter">B</span></span></span></span>
+        <span class="hanging"><span class="ball" data-letter="I"><span class="ball-face"><span class="ball-letter">I</span></span></span></span>
+        <span class="hanging"><span class="ball" data-letter="N"><span class="ball-face"><span class="ball-letter">N</span></span></span></span>
+        <span class="hanging"><span class="ball" data-letter="G"><span class="ball-face"><span class="ball-letter">G</span></span></span></span>
+        <span class="hanging"><span class="ball" data-letter="O"><span class="ball-face"><span class="ball-letter">O</span></span></span></span>
+      </span>
+      <span class="family" aria-hidden="true">Familia Ramirez</span>
+    </h1>
+
+    <p class="setup-warning" id="setup-warning" hidden>
+      Falta conectar Supabase. Pon tu URL y tu anon key en <strong>js/config.js</strong>
+      y ejecuta <strong>schema.sql</strong>. Los pasos están en el README.
+    </p>
+
+    <div class="landing-actions">
+      <section class="landing-card landing-join">
+        <div>
+          <h2>Entrar a jugar</h2>
+          <p>Pide el código al anfitrión o escanea el QR de su pantalla.</p>
+        </div>
+        <!-- Funciona sin JavaScript: envía ?sala=CODIGO a player.html -->
+        <form action="player.html" method="get">
+          <label class="field">
+            <span>Código de la sala</span>
+            <input class="input-code" name="sala" required minlength="4" maxlength="6"
+                   pattern="[A-Za-z0-9]{4,6}" title="De 4 a 6 letras y números"
+                   placeholder="K7QF" autocomplete="off" autocapitalize="characters" spellcheck="false">
+          </label>
+          <button class="button button-main">Entrar</button>
+        </form>
+      </section>
+
+      <section class="landing-card landing-host">
+        <div>
+          <h2>Ser el anfitrión</h2>
+          <p>Abre la balotera en una tablet o un computador que todos puedan ver.</p>
+        </div>
+        <a class="button button-main" href="host.html">Abrir la balotera</a>
+      </section>
+    </div>
+  </main>
+
+  <script src="js/archivo-local.js"></script>
+  <script type="module">
+    import { isConfigured } from './js/config.js';
+    import { hangLights, startSnow } from './js/festive.js';
+    document.querySelector('#setup-warning').hidden = isConfigured;
+    hangLights(document.querySelector('#lights'));
+    startSnow(document.querySelector('#snow'), 44);
+  </script>
+</body>
+</html>

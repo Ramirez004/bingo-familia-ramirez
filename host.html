@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Balotera · Bingo Familia Ramirez</title>
+  <meta name="theme-color" content="#0b3d2e">
+  <link rel="icon" href="img/icono.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Bowlby+One&family=Oleo+Script+Swash+Caps:wght@700&display=swap">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/host.css">
+</head>
+<body>
+
+  <!-- 1 · Crear la sala -->
+  <main class="setup scenery" id="setup" hidden>
+    <div class="setup-box">
+      <h1 class="family">Bingo Familia Ramirez</h1>
+      <p>¿Con qué se gana? Puedes cambiarlo en cada ronda.</p>
+      <div class="patterns" id="setup-patterns" role="group" aria-label="Figuras ganadoras"></div>
+      <button class="button button-main" id="create-button">Crear sala</button>
+      <a class="setup-back" href="index.html">Volver al inicio</a>
+    </div>
+  </main>
+
+  <!-- 2 · La sala -->
+  <main class="host" id="host" hidden>
+    <div class="lights" id="lights" aria-hidden="true"></div>
+
+    <!-- Izquierda: la balotera -->
+    <section class="stage scenery" aria-label="Balotera">
+      <div class="snow" id="snow" aria-hidden="true"></div>
+
+      <div class="stage-tools">
+        <button class="tool" id="sound-button" aria-pressed="true">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="waves" d="M16 9c1.200 1.800 1.200 4.200 0 6M18.500 6.500c2.600 3.300 2.600 7.700 0 11"/><path class="mute" d="M16.500 9.500l5 5m0-5l-5 5"/></svg>
+          <span>Sonido</span>
+        </button>
+        <button class="tool" id="fullscreen-button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path class="line" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>
+          <span>Pantalla completa</span>
+        </button>
+      </div>
+
+      <div class="machine-space">
+        <div class="machine" id="machine">
+          <div class="machine-tube" id="machine-tube"></div>
+          <div class="machine-collar"></div>
+          <div class="machine-globe" id="machine-globe">
+            <div class="machine-back"></div>
+            <div class="machine-balls" id="machine-balls"></div>
+            <div class="machine-glass"></div>
+          </div>
+          <div class="machine-base"><span class="machine-belt"></span></div>
+          <button class="machine-hit" id="machine-hit" aria-hidden="true" tabindex="-1"></button>
+
+          <!-- La perilla: se agarra en cualquier punto del círculo y se gira -->
+          <div class="crank" id="crank" title="Arrástrala en círculos">
+            <div class="crank-arm" id="crank-arm"><span class="crank-knob"></span></div>
+            <span class="crank-hub"></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="stage-action">
+        <button class="button button-main" id="main-button">
+          <span class="main-fill" id="main-fill"></span>
+          <span class="main-label" id="main-label"></span>
+        </button>
+        <p id="stage-hint" aria-live="polite"></p>
+      </div>
+    </section>
+
+    <!-- Derecha: lo que todos miran -->
+    <section class="side">
+      <h1 class="family side-title">Bingo Familia Ramirez</h1>
+
+      <!-- Antes de empezar -->
+      <div class="lobby" id="lobby">
+        <div class="lobby-qr" id="lobby-qr"></div>
+        <div class="lobby-info">
+          <p class="lobby-step">Escanea el QR o entra a <strong id="join-url"></strong> con el código</p>
+          <p class="lobby-code" id="lobby-code"></p>
+          <p class="lobby-label">Se gana con</p>
+          <div class="patterns" id="room-patterns" role="group" aria-label="Figuras ganadoras"></div>
+        </div>
+        <div class="lobby-players">
+          <p class="lobby-label" id="lobby-count" aria-live="polite"></p>
+          <ul id="lobby-names"></ul>
+        </div>
+      </div>
+
+      <!-- Durante la partida -->
+      <div class="live" id="live" hidden>
+        <div class="history">
+          <ol id="history" aria-label="Últimas 5 balotas"></ol>
+          <p class="counter"><strong id="counter">0</strong> de 75</p>
+        </div>
+        <div class="board" id="board" role="img" aria-label="Tablero de números cantados"></div>
+      </div>
+
+      <footer class="strip">
+        <div class="strip-join" id="strip-join">
+          <div class="strip-qr" id="strip-qr"></div>
+          <div>
+            <p>Sala</p>
+            <p class="strip-code" id="strip-code"></p>
+          </div>
+          <p class="strip-info"><strong id="strip-count"></strong><br><span id="strip-patterns"></span></p>
+        </div>
+        <div class="strip-buttons">
+          <button class="button button-quiet" id="round-button">Nueva ronda</button>
+          <button class="button button-quiet" id="reset-button">Reiniciar sala</button>
+          <button class="button button-quiet" id="close-button">Cerrar sala</button>
+        </div>
+      </footer>
+    </section>
+
+    <div class="offline" id="offline" role="status" hidden>Sin conexión. Reconectando…</div>
+  </main>
+
+  <!-- La balota que acaba de salir -->
+  <div class="reveal" id="reveal" hidden>
+    <div class="reveal-shade"></div>
+    <div class="reveal-ball" id="reveal-ball"></div>
+  </div>
+  <p class="sr-only" id="announcer" aria-live="assertive"></p>
+
+  <!-- Alguien cantó bingo: se revisa su cartón -->
+  <section class="check" id="check" aria-labelledby="check-title" data-result="pending" hidden>
+    <div class="check-sheet">
+      <div class="check-letters" aria-hidden="true"><span data-letter="B">B</span><span data-letter="I">I</span><span data-letter="N">N</span><span data-letter="G">G</span><span data-letter="O">O</span></div>
+      <div class="check-card" id="check-card"></div>
+    </div>
+    <div class="check-text">
+      <h2 id="check-title"><span id="check-name"></span> cantó bingo</h2>
+      <p class="check-verdict" id="check-verdict"></p>
+      <p class="check-detail" id="check-detail" aria-live="assertive"></p>
+      <button class="button button-main" id="check-continue" hidden>Seguir jugando</button>
+    </div>
+  </section>
+
+  <!-- Ganador -->
+  <section class="winner" id="winner" aria-labelledby="winner-name" hidden>
+    <div class="winner-box">
+      <p class="winner-shout">¡BINGO!</p>
+      <h2 id="winner-name"></h2>
+      <p id="winner-detail"></p>
+      <div class="winner-card" id="winner-card"></div>
+      <div class="winner-buttons">
+        <button class="button button-main" id="winner-round">Nueva ronda</button>
+        <button class="button button-quiet" id="winner-board">Ver el tablero</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Confirmaciones -->
+  <dialog class="confirm" id="confirm" aria-labelledby="confirm-title">
+    <form method="dialog">
+      <h2 id="confirm-title"></h2>
+      <p id="confirm-text"></p>
+      <div class="confirm-buttons">
+        <button class="button button-quiet" value="no">Cancelar</button>
+        <button class="button" value="yes" id="confirm-yes"></button>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="toast" id="toast" role="status"></div>
+
+  <script src="js/archivo-local.js"></script>
+  <script type="module" src="js/host.js"></script>
+</body>
+</html>
