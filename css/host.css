@@ -380,6 +380,11 @@ html { font-size: clamp(16px, 1.15vw, 28px); }
 .history ol { display: flex; align-items: center; gap: clamp(8px, 1.2vw, 16px); margin: 0; padding: 0; list-style: none; }
 .history li { --s: clamp(46px, 9vh, 82px); display: grid; justify-items: center; gap: 6px; }
 .history li:first-child { --s: clamp(72px, 14.5vh, 134px); margin-right: 6px; }
+/* Ventana casi cuadrada: alta pero angosta. Ahí manda el ancho, o el tablero se sale. */
+@media (min-aspect-ratio: 1/1) {
+  .history li { --s: clamp(40px, min(9vh, 6vw), 82px); }
+  .history li:first-child { --s: clamp(64px, min(14.5vh, 9.6vw), 134px); }
+}
 #history:empty::before { content: 'Aquí verás las últimas 5 balotas.'; font-size: 1.25rem; font-weight: 600; color: var(--panel-text); }
 .history-name { font-weight: 700; font-size: 1.0625rem; color: var(--panel-text); }
 .history li:first-child .history-name { font: 400 1.375rem/1 var(--display); color: #fff; }

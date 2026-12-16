@@ -8,9 +8,9 @@
 // ============================================================================
 
 const FULL_TURN = Math.PI * 2;
-const PUSH_SPEED = 8.5;         // rad/s al mantener presionado (~1.3 vueltas/s)
-const FRICTION = 1.5;           // qué tan rápido se frena al soltarla
-const RELEASE_SPEED = 9;        // tope al soltarla: un latigazo da ~1 vuelta, no todas
+const PUSH_SPEED = 15;          // rad/s al mantener presionado (~2.4 vueltas/s)
+const FRICTION = 3;             // qué tan rápido se frena al soltarla
+const RELEASE_SPEED = 9;        // tope al soltarla: un latigazo da ~media vuelta, no una entera
 const NOTCH = FULL_TURN / 12;   // cada cuánto suena un "clac"
 
 export class Crank {
@@ -103,7 +103,7 @@ export class Crank {
       this.drag.pending = 0;
       this.speed += (delta / elapsed - this.speed) * Math.min(1, elapsed * 12);
     } else {
-      if (this.isPushed) this.speed += (PUSH_SPEED - this.speed) * Math.min(1, elapsed * 6);
+      if (this.isPushed) this.speed += (PUSH_SPEED - this.speed) * Math.min(1, elapsed * 14);
       else this.speed *= Math.exp(-FRICTION * elapsed);
       delta = this.speed * elapsed;
     }

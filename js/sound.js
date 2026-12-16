@@ -70,12 +70,12 @@ export function playSuspense(seconds) {
   while (at < seconds) {
     const progress = at / seconds;
     sleighBell(at, 0.04 + progress * 0.08);
-    at += 0.3 - progress * 0.19;
+    at += 0.14 - progress * 0.06;
   }
 }
 
 /** La balota sube por el tubo. */
-export const playRise = () => tone({ from: 220, to: 1100, length: 0.55, volume: 0.12 });
+export const playRise = () => tone({ from: 220, to: 1100, length: 0.22, volume: 0.12 });
 
 /** La balota queda a la vista. */
 export function playReveal() {

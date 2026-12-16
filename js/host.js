@@ -6,7 +6,7 @@
 //                                  servidor solo conoce su hash.
 //
 // Flujo de una balota:
-//   1. el anfitrión le da TURNS_NEEDED vueltas a la perilla
+//   1. el anfitrión gira la perilla (TURNS_NEEDED vueltas)
 //   2. se elige el número (crypto) entre los que faltan y empieza la espera
 //   3. la balota sube por el tubo, se registra en el servidor y crece al centro
 //   4. con la confirmación se enciende el tablero y la ven los jugadores
@@ -32,9 +32,9 @@ import {
   $, ballElement, confetti, el, keepScreenOn, pause, prefersReducedMotion, store, toast,
 } from './ui.js';
 
-const TURNS_NEEDED = 3;         // vueltas de perilla para que salga una balota
-const SUSPENSE = [1.8, 3.2];    // s de espera, al azar dentro de este rango
-const REVEAL_HOLD = 2300;       // ms que la balota queda grande en el centro
+const TURNS_NEEDED = 1;         // vueltas de perilla para que salga una balota
+const SUSPENSE = [0.3, 0.5];    // s de espera, al azar dentro de este rango
+const REVEAL_HOLD = 550;        // ms que la balota queda grande en el centro
 const OTHER_CONTROL = window.matchMedia('(pointer: coarse)').matches ? 'el botón' : 'ESPACIO';
 
 let session = null;       // { roomId, hostToken }
@@ -274,7 +274,9 @@ function setTurned(radians) {
   const turns = radiansToTurns(turned);
   $('#main-fill').style.transform = `scaleX(${Math.min(turns / TURNS_NEEDED, 1).toFixed(3)})`;
   if (room?.status === 'playing' && !isDrawing && turns > 0) {
-    $('#stage-hint').textContent = `Vuelta ${Math.min(Math.floor(turns) + 1, TURNS_NEEDED)} de ${TURNS_NEEDED}`;
+    $('#stage-hint').textContent = TURNS_NEEDED === 1
+      ? 'Sigue girando…'
+      : `Vuelta ${Math.min(Math.floor(turns) + 1, TURNS_NEEDED)} de ${TURNS_NEEDED}`;
   }
 }
 
@@ -345,7 +347,7 @@ function showReveal(number, from) {
   $('#reveal').hidden = false;
   reveal = { number, ball, timer: 0 };
 
-  const shade = $('.reveal-shade').animate({ opacity: [0, 1] }, { duration: 350, fill: 'forwards' });
+  const shade = $('.reveal-shade').animate({ opacity: [0, 1] }, { duration: 150, fill: 'forwards' });
   reveal.shade = shade;
   if (prefersReducedMotion()) return Promise.resolve();
 
@@ -356,7 +358,7 @@ function showReveal(number, from) {
       { transform: 'translate3d(0, 0, 0) scale(1.06) rotate(4deg)', offset: 0.78, easing: 'ease-in-out' },
       { transform: 'none' },
     ],
-    { duration: 780 },
+    { duration: 280 },
   ).finished.catch(() => {});
 }
 
@@ -372,7 +374,7 @@ async function landReveal() {
     current.shade.reverse();
     await current.ball.animate(
       [{ transform: 'none' }, { transform: transformTo(current.ball, target.getBoundingClientRect()) }],
-      { duration: 420, easing: 'cubic-bezier(.5,0,.2,1)', fill: 'forwards' },
+      { duration: 150, easing: 'cubic-bezier(.5,0,.2,1)', fill: 'forwards' },
     ).finished.catch(() => {});
   }
   if (reveal === current) hideReveal();
@@ -565,7 +567,10 @@ function renderControls() {
   else if (room.status === 'finished') hint.textContent = 'La ronda terminó.';
   else if (isDrawing) hint.textContent = 'Ya viene la balota…';
   else if (isOut) hint.textContent = '¡Salieron las 75 balotas! Quien tenga bingo todavía puede cantarlo.';
-  else hint.textContent = `Dale ${TURNS_NEEDED} vueltas a la perilla, o mantén presionado ${OTHER_CONTROL}.`;
+  else {
+    const turns = TURNS_NEEDED === 1 ? 'una vuelta' : `${TURNS_NEEDED} vueltas`;
+    hint.textContent = `Dale ${turns} a la perilla, o mantén presionado ${OTHER_CONTROL}.`;
+  }
 
   // "Nueva ronda" no se repite cuando ya es el botón principal.
   $('#round-button').hidden = isWaiting || !canDraw();

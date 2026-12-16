@@ -25,8 +25,8 @@ const MAX_SPIN = 6;                 // giro de la esfera con la perilla a fondo
 const MAX_JET = 34;                 // aire a presión con la perilla a fondo
 const SUSPENSE_JET = 10;            // burbujeo mientras se espera la balota
 
-const CATCH_TIME = 0.5;             // s hasta la boca del tubo
-const RISE_TIME = 0.6;              // s subiendo por el tubo
+const CATCH_TIME = 0.14;            // s hasta la boca del tubo
+const RISE_TIME = 0.2;              // s subiendo por el tubo
 const FLAKES = 42;
 
 const clamp = (value, limit) => Math.max(-limit, Math.min(limit, value));

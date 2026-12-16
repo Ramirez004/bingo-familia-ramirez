@@ -54,7 +54,7 @@ select jobname, schedule, active from cron.job;
 
 1. El anfitrión abre la balotera, elige con qué se gana y crea la sala.
 2. Los jugadores escanean el QR (o escriben el código), ponen su nombre y reciben su cartón.
-3. El anfitrión inicia la partida y **gira la perilla**: se agarra con el dedo o el mouse y se le dan 3 vueltas en círculo. Tras unos segundos de suspenso sale la balota.
+3. El anfitrión inicia la partida y **gira la perilla**: se agarra con el dedo o el mouse y se le da una vuelta en círculo. Tras un instante de suspenso sale la balota.
    También gira al mantener presionados **ESPACIO**, el botón o la esfera. Con la balota grande en pantalla, un toque la cierra antes de tiempo.
 4. Cada jugador marca su cartón **a mano**. Puede marcar cualquier casilla: nada le avisa si se le pasó una o si marcó una que no ha salido.
 5. El primero que toque **¡BINGO!** detiene el juego y su cartón se verifica en la pantalla grande, casilla por casilla:
@@ -93,9 +93,9 @@ Al inicio de `js/host.js`:
 
 | Constante | Qué cambia | Valor |
 | --- | --- | --- |
-| `TURNS_NEEDED` | Vueltas de perilla por balota | 3 |
-| `SUSPENSE` | Segundos de espera, al azar en ese rango (más 1 segundo mientras sube) | 1,8 a 3,2 |
-| `REVEAL_HOLD` | Milisegundos que la balota queda grande | 2300 |
+| `TURNS_NEEDED` | Vueltas de perilla por balota | 1 |
+| `SUSPENSE` | Segundos de espera, al azar en ese rango (más 0,3 segundos mientras sube) | 0,3 a 0,5 |
+| `REVEAL_HOLD` | Milisegundos que la balota queda grande | 550 |
 
 Los colores están al inicio de `css/base.css`.
 
