@@ -52,7 +52,7 @@ select jobname, schedule, active from cron.job;
 
 ## Cómo se juega
 
-1. El anfitrión abre la balotera, elige con qué se gana y crea la sala.
+1. El anfitrión abre la balotera, elige con qué se gana (línea, columna, diagonal, letra X o cartón lleno) y crea la sala. Un cartoncito animado muestra todas las formas de ganar con lo elegido.
 2. Los jugadores escanean el QR (o escriben el código), ponen su nombre y reciben su cartón. Antes de empezar, la **✕** junto a un nombre saca a esa persona de la sala; si fue un error, puede volver a entrar.
 3. El anfitrión inicia la partida y **gira la perilla**: se agarra con el dedo o el mouse y se le da una vuelta en círculo. Tras un instante de suspenso sale la balota.
    También gira al mantener presionados **ESPACIO**, el botón o la esfera (en el celular vertical, la perilla o el botón; deslizando hacia abajo está el tablero). Con la balota grande en pantalla, un toque la cierra antes de tiempo.
@@ -85,6 +85,7 @@ js/   config.js     SUPABASE_URL y SUPABASE_ANON_KEY
       host.js · player.js   lógica de cada pantalla
       ui.js · sound.js · qr.js   piezas compartidas
       festive.js    guirnalda de luces y nieve
+      ways.js       cartoncito animado con las formas de ganar
       archivo-local.js      aviso si se abre con doble clic
 ```
 

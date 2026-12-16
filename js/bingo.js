@@ -11,6 +11,7 @@ export const PATTERN_LABELS = {
   row: 'Línea',
   column: 'Columna',
   diagonal: 'Diagonal',
+  x: 'Letra X',
   full: 'Cartón lleno',
 };
 
@@ -103,9 +104,28 @@ const FIGURES = [
   { pattern: 'full', cells: Array.from({ length: 25 }, (_, i) => i) },
   ...FIVE.map((r) => ({ pattern: 'row', cells: FIVE.map((c) => cell(r, c)) })),
   ...FIVE.map((c) => ({ pattern: 'column', cells: FIVE.map((r) => cell(r, c)) })),
+  // Las dos diagonales; la casilla del centro es de ambas.
+  { pattern: 'x', cells: [0, 6, 12, 18, 24, 4, 8, 16, 20] },
   { pattern: 'diagonal', cells: FIVE.map((i) => cell(i, i)) },
   { pattern: 'diagonal', cells: FIVE.map((i) => cell(i, 4 - i)) },
 ];
+
+/** Las formas de completar una figura: 'row' → 5 listas de casillas. */
+export const waysToWin = (pattern) =>
+  FIGURES.filter((figure) => figure.pattern === pattern).map((figure) => figure.cells);
+
+/**
+ * Qué figuras quedan elegidas al tocar una. Siempre queda al menos una.
+ * Dos parejas no van juntas, porque la segunda siempre se completa antes:
+ * "cartón lleno" con cualquier otra, y "letra X" con "diagonal".
+ */
+export function togglePattern(selected, key) {
+  if (key === 'full') return ['full'];
+  const rival = { x: 'diagonal', diagonal: 'x' }[key];
+  const others = selected.filter((item) => ![key, rival, 'full'].includes(item));
+  const next = selected.includes(key) ? others : [...others, key];
+  return next.length ? next : [key];
+}
 
 /**
  * Primera figura completa del cartón, o null.
@@ -152,7 +172,7 @@ export const describePatterns = (patterns) =>
   joinWith(
     Object.keys(PATTERN_LABELS)
       .filter((key) => patterns.includes(key))
-      .map((key) => PATTERN_LABELS[key].toLowerCase()),
+      .map((key) => PATTERN_LABELS[key][0].toLowerCase() + PATTERN_LABELS[key].slice(1)),
     'o',
   );
 

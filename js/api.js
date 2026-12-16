@@ -46,6 +46,7 @@ function toBingoError(error) {
   // Los `raise exception 'CODIGO'` de schema.sql llegan tal cual en message.
   if (/^[A-Z]+(_[A-Z]+)*$/.test(text)) return new BingoError(text, error);
   if (['PGRST202', 'PGRST205', '42P01'].includes(error.code)) return new BingoError('NO_SCHEMA', error);
+  if (error.code === '23514' && text.includes('win_patterns')) return new BingoError('NO_SCHEMA', error); // figura nueva
   if (/api key|jwt/i.test(text)) return new BingoError('BAD_KEY', error);
   if (!error.code) return new BingoError('NETWORK', error); // ni siquiera hubo respuesta
   console.error(error);

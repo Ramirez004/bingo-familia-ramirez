@@ -21,7 +21,7 @@
 import {
   FREE, LETTERS, PATTERN_LABELS, TOTAL_BALLS, callName, claimedFigure, confirmedMarks, describeMissing,
   describePatterns, describeWinners, findWin, generateUniqueCards, letterOf, randomInt, randomToken,
-  remainingNumbers,
+  remainingNumbers, togglePattern,
 } from './bingo.js';
 import * as api from './api.js';
 import { Crank, radiansToTurns } from './crank.js';
@@ -32,6 +32,7 @@ import * as sound from './sound.js';
 import {
   $, ballElement, confetti, el, keepScreenOn, pause, prefersReducedMotion, store, toast,
 } from './ui.js';
+import { WaysPreview } from './ways.js';
 
 const TURNS_NEEDED = 1;         // vueltas de perilla para que salga una balota
 const SUSPENSE = [0.3, 0.5];    // s de espera, al azar dentro de este rango
@@ -97,14 +98,18 @@ function leaveToSetup(message) {
 
 // ------------------------------------------------------------- Crear la sala
 
-const setupPicker = createPatternPicker($('#setup-patterns'), (next) => setupPicker.set(next));
-const roomPicker = createPatternPicker($('#room-patterns'), (next) =>
-  act(() => api.setWinPatterns(session, next)));
+const setupPicker = createPatternPicker($('#setup-patterns'), $('#setup-ways'), (next) => setupPicker.set(next));
+const roomPicker = createPatternPicker($('#room-patterns'), $('#room-ways'), async (next) => {
+  await act(() => api.setWinPatterns(session, next));
+  if (room?.status === 'waiting') roomPicker.ways.show(room.win_patterns); // si no se guardó, vuelve a la anterior
+});
 setupPicker.set(store.get('patterns') ?? ['row', 'column', 'diagonal']);
 
 function showSetup() {
   $('#host').hidden = true;
   $('#setup').hidden = false;
+  roomPicker.ways.stop();
+  setupPicker.ways.show(setupPicker.selected);
 }
 
 $('#create-button').addEventListener('click', async () => {
@@ -124,13 +129,13 @@ $('#create-button').addEventListener('click', async () => {
 });
 
 /**
- * Botones para elegir con qué se gana. "Cartón lleno" excluye a las demás
- * figuras, porque cualquier otra siempre se completa antes.
+ * Botones para elegir con qué se gana, con el cartoncito que muestra cómo.
  * onChange recibe la selección nueva; quien lo usa decide si la aplica con set().
  */
-function createPatternPicker(container, onChange) {
+function createPatternPicker(container, waysBox, onChange) {
   const picker = {
     selected: [],
+    ways: new WaysPreview(waysBox),
     set(patterns) {
       picker.selected = patterns;
       for (const button of container.children) {
@@ -143,9 +148,11 @@ function createPatternPicker(container, onChange) {
     button.type = 'button';
     button.dataset.pattern = key;
     button.addEventListener('click', () => {
-      const others = picker.selected.filter((item) => item !== key && item !== 'full');
-      const next = key === 'full' ? ['full'] : picker.selected.includes(key) ? others : [...others, key];
-      if (next.length) onChange(next); // siempre queda al menos una
+      const next = togglePattern(picker.selected, key);
+      // Empieza por la que se acaba de elegir; al quitar una, se ven las que quedan.
+      picker.ways.show(next, next.includes(key) ? key : null);
+      waysBox.scrollIntoView({ block: 'nearest', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+      if (next.join() !== picker.selected.join()) onChange(next);
     });
     container.append(button);
   }
@@ -157,6 +164,7 @@ function createPatternPicker(container, onChange) {
 async function openRoom(firstRoom) {
   $('#setup').hidden = true;
   $('#host').hidden = false;
+  setupPicker.ways.stop();
 
   const home = new URL('.', location.href);
   const joinUrl = new URL(`player.html?sala=${firstRoom.code}`, home).href;
@@ -566,6 +574,8 @@ function render() {
   $('#counter').textContent = called.length;
 
   roomPicker.set(room.win_patterns);
+  if (!isWaiting) roomPicker.ways.stop();
+  else if (!isBusy) roomPicker.ways.show(room.win_patterns);
   $('#strip-patterns').textContent = `Gana: ${describePatterns(room.win_patterns)}`;
   $('#strip-winners').textContent = describeWinners(room.winners ?? []);
 

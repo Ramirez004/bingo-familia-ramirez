@@ -83,7 +83,7 @@ begin
 end;
 $$;
 
--- Devuelve la figura completada ('row' | 'column' | 'diagonal' | 'full')
+-- Devuelve la figura completada ('row' | 'column' | 'diagonal' | 'x' | 'full')
 -- o null si el cartón todavía no gana con las figuras activas.
 create or replace function bingo_private.winning_pattern(
   p_card jsonb, p_called int[], p_patterns text[]
@@ -96,6 +96,8 @@ as $$
 declare
   v_hit  boolean[] := array_fill(false, array[25]);
   v_line boolean;
+  v_down boolean; -- diagonal \
+  v_up   boolean; -- diagonal /
 begin
   for r in 0..4 loop
     for c in 0..4 loop
@@ -124,11 +126,15 @@ begin
     end loop;
   end if;
 
-  if 'diagonal' = any (p_patterns) then
-    if (v_hit[1] and v_hit[7] and v_hit[13] and v_hit[19] and v_hit[25])
-       or (v_hit[5] and v_hit[9] and v_hit[13] and v_hit[17] and v_hit[21]) then
-      return 'diagonal';
-    end if;
+  v_down := v_hit[1] and v_hit[7] and v_hit[13] and v_hit[19] and v_hit[25];
+  v_up   := v_hit[5] and v_hit[9] and v_hit[13] and v_hit[17] and v_hit[21];
+
+  if 'x' = any (p_patterns) and v_down and v_up then
+    return 'x';
+  end if;
+
+  if 'diagonal' = any (p_patterns) and (v_down or v_up) then
+    return 'diagonal';
   end if;
 
   return null;
@@ -148,9 +154,7 @@ create table if not exists public.rooms (
   -- Desde finished el host puede volver a playing y buscar otro ganador.
   status         text        not null default 'waiting',
   -- Figuras con las que se gana. La elige el host antes de empezar.
-  win_patterns   text[]      not null default array['row', 'column', 'diagonal']
-                             check (cardinality(win_patterns) >= 1
-                                    and win_patterns <@ array['row', 'column', 'diagonal', 'full']),
+  win_patterns   text[]      not null default array['row', 'column', 'diagonal'],
   called_numbers int[]       not null default '{}'
                              check (cardinality(called_numbers) <= 75),
   current_number int         check (current_number between 1 and 75),
@@ -184,6 +188,10 @@ alter table public.rooms add column if not exists winners jsonb not null default
 alter table public.rooms drop constraint if exists rooms_status_check;
 alter table public.rooms add constraint rooms_status_check
   check (status in ('waiting', 'playing', 'checking', 'finished'));
+alter table public.rooms drop constraint if exists rooms_win_patterns_check;
+alter table public.rooms add constraint rooms_win_patterns_check
+  check (cardinality(win_patterns) >= 1
+         and win_patterns <@ array['row', 'column', 'diagonal', 'x', 'full']);
 
 -- rooms.winner_id apunta a players, que se crea después: por eso va aparte.
 do $$
