@@ -1,10 +1,14 @@
 // ============================================================================
-// BALOTERA · bola de nieve con física 3D propia, dibujada con translate3d()
+// BALOTERA · bola de nieve con física 3D propia
 //
 // La esfera contiene exactamente las balotas que faltan por salir, y nieve. Las
-// posiciones se calculan en una esfera de radio 1 (x → derecha, y → abajo,
-// z → hacia ti) y CSS pone la perspectiva. Cada cuadro solo cambia `transform`,
-// que el navegador compone en la GPU sin recalcular el diseño de la página.
+// posiciones se calculan aquí, en una esfera de radio 1 (x → derecha, y → abajo,
+// z → hacia ti). Quién las dibuja es aparte:
+//
+//   · FlatView (abajo): con CSS. Aparece de inmediato y funciona en todas partes.
+//   · SceneView (machine3d.js): modelo 3D con WebGL. Se carga en segundo plano y
+//     reemplaza a la anterior cuando está lista. Si el dispositivo no puede con
+//     ella, o no hay internet para bajarla, se queda la primera.
 //
 // No se mueve sola: drive(velocidad) la conecta con la perilla (crank.js). Con
 // la perilla quieta, balotas y nieve se asientan y la simulación se duerme.
@@ -25,22 +29,16 @@ const MAX_SPIN = 6;                 // giro de la esfera con la perilla a fondo
 const MAX_JET = 34;                 // aire a presión con la perilla a fondo
 const SUSPENSE_JET = 10;            // burbujeo mientras se espera la balota
 
-const CATCH_TIME = 0.14;            // s hasta la boca del tubo
-const RISE_TIME = 0.2;              // s subiendo por el tubo
+const CATCH_TIME = 0.35;            // s hasta la boca del tubo
+const RISE_TIME = 0.55;             // s subiendo por el tubo
 const FLAKES = 42;
 
 const clamp = (value, limit) => Math.max(-limit, Math.min(limit, value));
 
 export class BallMachine {
-  /**
-   * @param {HTMLElement} globe  la esfera; las balotas se agregan a `layer`
-   * @param {HTMLElement} layer  contenedor con perspectiva
-   * @param {HTMLElement} tube   tubo de salida (para saber su altura)
-   */
-  constructor({ globe, layer, tube }) {
-    this.globe = globe;
-    this.layer = layer;
-    this.tube = tube;
+  /** @param parts  { space, machine, globe, layer, tube, crank, hit }: los elementos de host.html */
+  constructor(parts) {
+    this.view = new FlatView(parts);
     this.balls = new Map(); // número → balota
     this.flakes = [];
     this.spin = 0;
@@ -53,17 +51,47 @@ export class BallMachine {
     this.backlog = 0;
 
     if (!this.isStill) this.addFlakes();
-    new ResizeObserver(() => this.measure()).observe(globe);
+    new ResizeObserver(() => this.measure()).observe(parts.space);
     this.measure();
     requestAnimationFrame((time) => this.frame(time));
+    this.loadScene(parts);
   }
 
   measure() {
-    const diameter = this.globe.clientWidth;
-    this.scale = (diameter / 2) * 0.955; // radio interior, descontando el vidrio
-    this.layer.style.setProperty('--s', `${(this.scale * BALL_RADIUS * 2).toFixed(1)}px`);
-    this.tubeTop = -(diameter / 2 + this.tube.clientHeight) / this.scale;
+    this.view.measure();
     this.draw();
+  }
+
+  /** Cambia el dibujo por el modelo 3D. Si algo falla, no se nota: sigue el de CSS. */
+  async loadScene(parts) {
+    const flat = this.view;
+    try {
+      const { SceneView } = await import('./machine3d.js');
+      const scene = await SceneView.create(parts, {
+        // Muy lento, o el navegador le quitó la GPU: vuelve el dibujo con CSS.
+        onGiveUp: () => { if (this.view === scene) this.setView(flat); },
+      });
+      this.setView(scene);
+    } catch (error) {
+      console.info('La balotera 3D no está disponible; se usa la sencilla.', error);
+    }
+  }
+
+  setView(view) {
+    this.view.leave();
+    this.view = view;
+    for (const ball of this.balls.values()) view.add(ball);
+    for (const flake of this.flakes) view.addFlake(flake);
+    view.enter();
+    view.turnCrank(this.crankAngle ?? 0);
+    this.restTime = 0;
+    this.measure();
+  }
+
+  /** Ángulo de la perilla, en radianes (positivo = sentido del reloj). */
+  turnCrank(angle) {
+    this.crankAngle = angle;
+    this.view.turnCrank(angle);
   }
 
   /** Conecta la perilla: `speed` en rad/s. */
@@ -77,7 +105,7 @@ export class BallMachine {
     const wanted = new Set(numbers);
     for (const [number, ball] of this.balls) {
       if (!wanted.has(number)) {
-        ball.node.remove();
+        this.view.remove(ball);
         this.balls.delete(number);
       }
     }
@@ -94,30 +122,27 @@ export class BallMachine {
   }
 
   add(number) {
-    const node = ballElement(number);
-    const face = node.firstChild;
-    this.layer.append(node);
-    this.balls.set(number, {
-      number, node, face, ...randomPoint(WALL), vx: 0, vy: 0, vz: 0, angle: Math.random() * 360,
-    });
+    const ball = { number, ...randomPoint(WALL), vx: 0, vy: 0, vz: 0, angle: Math.random() * 360 };
+    this.balls.set(number, ball);
+    this.view.add(ball);
   }
 
   addFlakes() {
     for (let i = 0; i < FLAKES; i++) {
-      const node = el('i', 'globe-flake');
-      node.style.setProperty('--size', (0.010 + Math.random() * 0.014).toFixed(4));
-      this.layer.append(node);
-      this.flakes.push({
-        node, ...randomPoint(0.95), vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0,
+      const flake = {
+        ...randomPoint(0.95), vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0,
+        size: 0.010 + Math.random() * 0.014,
         weight: 0.6 + Math.random() * 0.8,  // qué tan rápido cae
         swirl: 0.25 + Math.random() * 0.75, // cuánto la arrastra el giro
-      });
+      };
+      this.flakes.push(flake);
+      this.view.addFlake(flake);
     }
   }
 
   /**
    * Espera `delay` segundos, atrapa la balota `number` y la sube por el tubo.
-   * Resuelve con su posición en pantalla (DOMRect) justo al salir.
+   * Resuelve con su posición en pantalla (como un DOMRect) justo al salir.
    */
   extract(number, { delay, onRise } = {}) {
     if (!this.balls.has(number)) this.add(number);
@@ -126,8 +151,9 @@ export class BallMachine {
       return new Promise((resolve) => {
         setTimeout(() => {
           onRise?.();
+          const rect = this.view.rectOf({ x: 0, y: this.view.tubeTop, z: 0 });
           this.remove(number);
-          resolve(this.globe.getBoundingClientRect());
+          resolve(rect);
         }, delay * 1000);
       });
     }
@@ -146,7 +172,7 @@ export class BallMachine {
   }
 
   remove(number) {
-    this.balls.get(number)?.node.remove();
+    if (this.balls.has(number)) this.view.remove(this.balls.get(number));
     this.balls.delete(number);
   }
 
@@ -161,7 +187,10 @@ export class BallMachine {
     if (this.isStill) return;
 
     // Dormida: todo está asentado y nadie gira la perilla. No gasta batería.
-    if (this.restTime > 6) return;
+    if (this.restTime > 6) {
+      if (this.view.needsDraw) this.view.draw(this, elapsed); // p. ej. se movió la cámara
+      return;
+    }
 
     this.backlog += elapsed;
     while (this.backlog >= STEP) {
@@ -172,7 +201,7 @@ export class BallMachine {
     for (const flake of this.flakes) this.moveFlake(flake, elapsed);
     // La balota que sale sí va con el reloj: en un celular lento no se demora más.
     if (this.catch) this.moveCaught(real);
-    this.draw();
+    this.draw(elapsed);
   }
 
   simulate() {
@@ -284,19 +313,64 @@ export class BallMachine {
       this.catch.isRising = true;
       this.catch.onRise?.();
     }
+    ball.isRising = true;
     const t = Math.min((time - delay - CATCH_TIME) / RISE_TIME, 1);
     ball.x = Math.sin(t * 22) * 0.012 * (1 - t); // roza las paredes del tubo
     ball.z = 0;
-    ball.y = mouthY + (this.tubeTop - mouthY) * t * t;
+    ball.y = mouthY + (this.view.tubeTop - mouthY) * t * t;
 
     if (t === 1) {
       const { resolve } = this.catch;
       this.catch = null;
       this.draw();
-      const rect = ball.node.getBoundingClientRect();
+      const rect = this.view.rectOf(ball);
       this.remove(ball.number);
       resolve(rect);
     }
+  }
+
+  draw(elapsed = 0) {
+    this.view.draw(this, elapsed);
+  }
+}
+
+/**
+ * El dibujo con CSS: cada balota es un elemento que se mueve con translate3d().
+ * Solo cambia `transform`, que la GPU compone sin recalcular el diseño de la página.
+ */
+class FlatView {
+  constructor({ globe, layer, tube }) {
+    this.globe = globe;
+    this.layer = layer;
+    this.tube = tube;
+    this.balls = new Map();
+    this.flakes = new Map();
+    this.needsDraw = false;
+  }
+
+  measure() {
+    const diameter = this.globe.clientWidth;
+    this.scale = (diameter / 2) * 0.955 || 1; // radio interior, descontando el vidrio
+    this.layer.style.setProperty('--s', `${(this.scale * BALL_RADIUS * 2).toFixed(1)}px`);
+    this.tubeTop = -(diameter / 2 + this.tube.clientHeight) / this.scale;
+  }
+
+  add(ball) {
+    const node = ballElement(ball.number);
+    this.layer.append(node);
+    this.balls.set(ball, node);
+  }
+
+  remove(ball) {
+    this.balls.get(ball)?.remove();
+    this.balls.delete(ball);
+  }
+
+  addFlake(flake) {
+    const node = el('i', 'globe-flake');
+    node.style.setProperty('--size', flake.size.toFixed(4));
+    this.layer.append(node);
+    this.flakes.set(flake, node);
   }
 
   draw() {
@@ -305,11 +379,31 @@ export class BallMachine {
       node.style.transform =
         `translate3d(${(x * scale).toFixed(2)}px, ${(y * scale).toFixed(2)}px, ${(z * scale).toFixed(2)}px)`;
     };
-    for (const ball of this.balls.values()) {
-      place(ball.node, ball);
-      ball.face.style.transform = `rotate(${ball.angle.toFixed(1)}deg)`;
+    for (const [ball, node] of this.balls) {
+      place(node, ball);
+      node.firstChild.style.transform = `rotate(${ball.angle.toFixed(1)}deg)`;
     }
-    for (const flake of this.flakes) place(flake.node, flake);
+    for (const [flake, node] of this.flakes) place(node, flake);
+  }
+
+  rectOf({ x, y }) {
+    const globe = this.globe.getBoundingClientRect();
+    const size = this.scale * BALL_RADIUS * 2;
+    return {
+      left: globe.left + globe.width / 2 + x * this.scale - size / 2,
+      top: globe.top + globe.height / 2 + y * this.scale - size / 2,
+      width: size,
+      height: size,
+    };
+  }
+
+  turnCrank() {} // la perilla de CSS la mueve crank.js
+  enter() {}
+
+  leave() {
+    this.layer.replaceChildren();
+    this.balls.clear();
+    this.flakes.clear();
   }
 }
 

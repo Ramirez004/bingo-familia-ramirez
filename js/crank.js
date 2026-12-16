@@ -20,9 +20,10 @@ export class Crank {
    * @param {() => boolean} canTurn              ¿se puede mover ahora?
    * @param {(speed, delta) => void} onMove      en cada cuadro con movimiento
    * @param {() => void} onNotch                 cada diente del engranaje
+   * @param {(angle) => void} onAngle            para dibujarla en otra parte (3D)
    */
-  constructor({ area, arm, canTurn, onMove, onNotch }) {
-    Object.assign(this, { area, arm, canTurn, onMove, onNotch });
+  constructor({ area, arm, canTurn, onMove, onNotch, onAngle }) {
+    Object.assign(this, { area, arm, canTurn, onMove, onNotch, onAngle });
     this.angle = 0.8;      // en reposo queda asomada hacia afuera
     this.speed = 0;        // rad/s, positivo = sentido del reloj
     this.isPushed = false;
@@ -30,6 +31,7 @@ export class Crank {
     this.lastTime = 0;
 
     arm.style.transform = `rotate(${this.angle}rad)`;
+    onAngle?.(this.angle);
     area.addEventListener('pointerdown', (event) => this.grab(event));
     area.addEventListener('pointermove', (event) => this.follow(event));
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
@@ -126,6 +128,7 @@ export class Crank {
     const notchBefore = Math.floor(this.angle / NOTCH);
     this.angle += delta;
     this.arm.style.transform = `rotate(${this.angle.toFixed(4)}rad)`;
+    this.onAngle?.(this.angle);
     if (Math.floor(this.angle / NOTCH) !== notchBefore) this.onNotch?.();
     this.onMove(this.speed, delta);
   }

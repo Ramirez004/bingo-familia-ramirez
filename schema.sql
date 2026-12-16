@@ -610,6 +610,8 @@ $$;
 
 -- Entrar a una sala con el código. El cartón lo genera el celular; aquí se
 -- valida y se rechaza si ya existe en la sala (el cliente genera otro).
+-- Si la respuesta se perdió en el camino y el celular insiste con el mismo token, se
+-- le devuelve el mismo jugador.
 --
 -- Con balotas ya cantadas no se puede entrar: alguien podría armar un cartón a la
 -- medida de los números que ya salieron. Tampoco cuando ya hay ganador, porque la
@@ -642,6 +644,14 @@ begin
   end if;
   if v_room.expires_at <= now() then
     raise exception 'ROOM_EXPIRED';
+  end if;
+  select p.* into v_player
+    from public.players p
+    join bingo_private.player_secrets s on s.player_id = p.id
+   where p.room_id = v_room.id
+     and s.token_hash = bingo_private.hash_token(p_player_token);
+  if found then
+    return v_player;
   end if;
   -- Antes que GAME_STARTED: quien va a esperar la otra ronda debe saber ya mismo
   -- que el nombre no le sirve.
@@ -676,6 +686,48 @@ begin
   insert into bingo_private.player_secrets (player_id, token_hash)
   values (v_player.id, bingo_private.hash_token(p_player_token));
 
+  return v_player;
+end;
+$$;
+
+-- Tomar una tabla. Cada una es de una sola persona: si dos la piden a la vez, el
+-- índice único players_room_card_uniq se la da a la primera. Solo antes de empezar.
+create or replace function public.choose_card(
+  p_player_id uuid, p_player_token text, p_card jsonb
+)
+returns public.players
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_player public.players;
+  v_room   public.rooms;
+begin
+  select p.* into v_player
+    from public.players p
+    join bingo_private.player_secrets s on s.player_id = p.id
+   where p.id = p_player_id
+     and s.token_hash = bingo_private.hash_token(p_player_token);
+  if not found then
+    raise exception 'FORBIDDEN';
+  end if;
+
+  select * into v_room from public.rooms where id = v_player.room_id for update;
+  if v_room.expires_at <= now() then
+    raise exception 'ROOM_EXPIRED';
+  end if;
+  if v_room.status <> 'waiting' then
+    raise exception 'GAME_STARTED';
+  end if;
+
+  begin
+    update public.players set card = p_card
+    where id = p_player_id returning * into v_player;
+  exception
+    when unique_violation then raise exception 'DUPLICATE_CARD';
+    when check_violation or not_null_violation then raise exception 'INVALID_CARD';
+  end;
   return v_player;
 end;
 $$;
@@ -803,6 +855,7 @@ begin
     'public.reset_room(uuid, text)',
     'public.close_room(uuid, text)',
     'public.join_room(text, text, jsonb, text)',
+    'public.choose_card(uuid, text, jsonb)',
     'public.claim_bingo(uuid, text, int[])',
     'public.leave_room(uuid, text)'
   ] loop

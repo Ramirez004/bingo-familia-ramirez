@@ -317,6 +317,14 @@ html { font-size: clamp(16px, 1.15vw, 28px); }
   -webkit-tap-highlight-color: transparent;
 }
 
+/* Con el modelo 3D (machine3d.js) lo dibujado con CSS se apaga. Solo quedan, encima
+   del lienzo e invisibles, las zonas que se tocan; machine3d.js las ubica. */
+.machine-canvas { position: absolute; z-index: 0; inset: 0; width: 100%; height: 100%; animation: scene-in .6s ease-out; }
+@keyframes scene-in { from { opacity: 0; } }
+.machine.is-3d { position: absolute; z-index: 1; inset: 0; width: auto; height: auto; }
+.machine.is-3d > :not(.crank, .machine-hit), .machine.is-3d .crank > * { display: none; }
+.machine.is-3d .machine-hit { border-radius: 50%; }
+
 /* --------------------------------------------------------------- La perilla */
 /* Un bastón de caramelo que gira sobre un eje dorado. Todo el círculo se puede
    agarrar, no solo la bolita. */
@@ -453,6 +461,8 @@ html { font-size: clamp(16px, 1.15vw, 28px); }
 }
 @keyframes pop { from { transform: scale(0); } }
 .lobby-players li span { overflow-wrap: anywhere; }
+.lobby-players li small { margin-left: 8px; color: var(--gold); font-size: .8em; }
+.lobby-players li small:not(:empty)::before { content: 'n.º '; }
 
 /* La equis para eliminar a alguien antes de empezar */
 .remove {

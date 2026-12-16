@@ -6,14 +6,18 @@
 //   marks  → { playerId, round, numbers }                   lo que has marcado
 // El cartón NO se guarda aquí: siempre se lee del servidor.
 //
+// Al entrar, y en cada ronda nueva, toca una tabla libre al azar; hasta que la partida
+// empiece se puede cambiar por cualquier otra libre. Cada tabla es de una sola
+// persona: la primera que la tome (lo garantiza el servidor).
+//
 // El marcado es libre, como en un cartón de papel: se puede marcar cualquier
 // casilla. Al cantar bingo las marcas van al servidor y se verifican en la
 // pantalla del anfitrión contra las balotas que salieron.
 // ============================================================================
 
 import {
-  FREE, callName, confirmedMarks, describeMissing, describePatterns, findWin, generateCard,
-  randomToken,
+  FREE, callName, confirmedMarks, describeMissing, describePatterns, findWin, randomInt, randomToken,
+  tableCount, tableNumber, tableSeed, tables,
 } from './bingo.js';
 import * as api from './api.js';
 import { hangLights, startSnow } from './festive.js';
@@ -28,6 +32,9 @@ let winnerName = '';      // quién ganó la ronda
 let marks = new Set();    // números marcados en esta ronda
 let shownNumber = null;   // última balota dibujada, para animarla una sola vez
 let stopWatching = null;
+
+let everyone = new Map(); // id → fila de players: para saber qué tablas ya tienen dueño
+let taking = 0;           // n.º de la tabla que se está pidiendo
 
 function showView(name) {
   for (const view of views) $(`#view-${view}`).hidden = view !== name;
@@ -95,20 +102,30 @@ $('#join-form').addEventListener('submit', async (event) => {
   }
 });
 
-/** Genera el cartón aquí y lo registra. Si ya existe en la sala, genera otro. */
+/** Entra con una tabla libre al azar; después puede cambiarla. */
 async function join(code, name) {
   const playerToken = randomToken();
   for (let attempt = 1; ; attempt++) {
+    const target = await api.fetchRoomByCode(code);
+    if (!target) throw new api.BingoError('ROOM_NOT_FOUND');
+    const free = freeTables(target, await api.fetchPlayers(target.id));
     try {
-      player = await api.joinRoom(code, name, generateCard(), playerToken);
+      player = await api.joinRoom(code, name, free[randomInt(free.length)], playerToken);
       break;
     } catch (error) {
-      if (error.code !== 'DUPLICATE_CARD' || attempt === 5) throw error;
+      if (error.code !== 'DUPLICATE_CARD' || attempt === 8) throw error; // otro la tomó justo antes
     }
   }
   session = { playerId: player.id, playerToken, roomId: player.room_id, code, name: player.name };
   store.set('player', session);
   await resume(); // mismo camino que al recargar: si falla la red, reintenta solo
+  if (room?.status === 'waiting') openPicker();
+}
+
+function freeTables(target, players) {
+  const seed = tableSeed(target);
+  const taken = new Set(players.map((other) => tableNumber(seed, other.card)));
+  return tables(seed, tableCount(players.length)).filter((_, i) => !taken.has(i + 1));
 }
 
 /** La partida ya va andando: espera en vivo y entra sola en la próxima ronda. */
@@ -174,6 +191,7 @@ async function resume() {
 
 /** Olvida la sesión y vuelve al formulario. */
 function forget(notice, code = '') {
+  closePicker();
   store.remove('player');
   store.remove('marks');
   session = player = room = null;
@@ -185,6 +203,7 @@ function forget(notice, code = '') {
 
 async function enterGame(firstRoom) {
   stopWatch();
+  everyone = new Map([[player.id, player]]);
   history.replaceState(null, '', `?sala=${session.code}`);
   room = firstRoom;
   shownNumber = room.current_number;
@@ -200,9 +219,14 @@ async function enterGame(firstRoom) {
 
   stopWatching = api.watchRoom(session.roomId, {
     onRoom: applyRoom,
-    onPlayerLeft: (id) => { if (id === session?.playerId) sync(); },
+    onPlayer: (other) => { everyone.set(other.id, other); renderPicker(); },
+    onPlayerLeft: (id) => {
+      if (id === session?.playerId) sync();
+      else if (everyone.delete(id)) renderPicker();
+    },
     onSync: sync,
-    onStatus: (isLive) => { $('#offline').hidden = isLive; },
+    onStatus: (isOnline) => { $('#offline').hidden = isOnline; },
+    pollEvery: 6000 + randomInt(2000), // cada celular a su ritmo, para no consultar todos a la vez
   });
 }
 
@@ -210,7 +234,14 @@ async function sync() {
   if (!session) return;
   const { roomId, playerId } = session;
   try {
-    let [next, me] = await Promise.all([api.fetchRoom(roomId), api.fetchPlayer(playerId)]);
+    // Antes de empezar interesan todos, para ver qué tablas siguen libres.
+    const isChoosing = room.status === 'waiting';
+    const wasTaking = taking;
+    let [next, list] = await Promise.all([
+      api.fetchRoom(roomId),
+      isChoosing ? api.fetchPlayers(roomId) : api.fetchPlayer(playerId).then((row) => (row ? [row] : [])),
+    ]);
+    const me = list.find((row) => row.id === playerId);
     // Sin mi fila: ¿me eliminaron o reiniciaron la sala? Lo dice la ronda, leída después.
     if (!me) next = await api.fetchRoom(roomId);
     if (session?.playerId !== playerId) return; // salió mientras tanto
@@ -218,7 +249,18 @@ async function sync() {
     if (!next) forget('La sala en la que estabas ya se cerró.');
     else if (!me && next.round === room.round && !api.isRoomClosed(next)) {
       forget('El anfitrión te sacó de la sala. Si fue un error, entra de nuevo.', session.code);
-    } else await applyRoom(next);
+    } else {
+      if (isChoosing && !wasTaking && !taking && next.round === room.round) {
+        everyone = new Map(list.map((row) => [row.id, row]));
+        if (me && JSON.stringify(me.card) !== JSON.stringify(player.card)) { // se tomó, pero la respuesta se perdió
+          player = me;
+          renderCard();
+          render();
+        }
+        renderPicker();
+      }
+      await applyRoom(next);
+    }
   } catch { /* sin red: watchRoom vuelve a intentarlo */ }
 }
 
@@ -236,6 +278,8 @@ async function applyRoomNow(next) {
   if (!session || next.id !== room.id || next.version < room.version) return; // atrasado
   if (api.isRoomClosed(next)) return forget('El anfitrión cerró la sala. ¡Gracias por jugar!');
 
+  if (JSON.stringify(next) === JSON.stringify(room)) return; // consulta de rutina, sin novedades
+
   const newRound = next.round !== room.round;
   const justFinished = next.status === 'finished' && room.status !== 'finished';
   const isContinued = !newRound && room.status === 'finished' && next.status === 'playing';
@@ -251,13 +295,20 @@ async function applyRoomNow(next) {
     if (!session) return;
     if (!fresh) return forget('El anfitrión reinició la sala. Entra de nuevo.', session.code);
     player = fresh;
+    everyone = new Map([[player.id, player]]);
   }
 
+  const justStarted = room.status === 'waiting' && next.status !== 'waiting';
   room = next;
   if (newRound) {
     loadMarks();
     renderCard();
-    toast('Ronda nueva: tienes un cartón nuevo.');
+    openPicker();
+    sync(); // trae las tablas de los demás
+  }
+  if (justStarted && !$('#picker').hidden) {
+    closePicker();
+    toast(`¡Empezó la partida! Juegas con la tabla ${myTable()}.`);
   }
   await loadWinner();
   if (!session) return; // salió de la sala mientras tanto
@@ -275,6 +326,98 @@ async function loadWinner() {
   if (!room.winner_id) winnerName = '';
   else if (room.winner_id === player.id) winnerName = player.name;
   else winnerName = (await api.fetchPlayer(room.winner_id).catch(() => null))?.name ?? 'Otro jugador';
+}
+
+// ------------------------------------------------------------- Elegir la tabla
+
+const myTable = () => tableNumber(tableSeed(room), player.card);
+
+function openPicker() {
+  if (room?.status !== 'waiting') return;
+  $('#picker').hidden = false;
+  document.body.classList.add('is-choosing');
+  renderPicker();
+  $(`[data-table='${myTable()}']`, $('#picker-list'))?.scrollIntoView({ block: 'center' });
+}
+
+function closePicker() {
+  $('#picker').hidden = true;
+  document.body.classList.remove('is-choosing');
+}
+
+$('#choose-button').addEventListener('click', openPicker);
+$('#picker-done').addEventListener('click', closePicker);
+
+$('#picker-list').addEventListener('click', (event) => {
+  const number = Number(event.target.closest('.table')?.dataset.table);
+  if (number && !taking && number !== myTable()) takeTable(number);
+});
+
+/** Pide una tabla. Si dos la tocan a la vez, se queda con ella la primera. */
+async function takeTable(number) {
+  const { playerId } = session;
+  taking = number;
+  renderPicker();
+  try {
+    const mine = await api.chooseCard(session, tables(tableSeed(room), number).at(-1));
+    if (session?.playerId !== playerId) return;
+    player = mine;
+    everyone.set(player.id, player);
+    renderCard();
+    render();
+    if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(40);
+    toast(`¡La tabla ${number} es tuya!`);
+  } catch (error) {
+    if (session?.playerId !== playerId) return;
+    toast(error.message, { error: error.code !== 'DUPLICATE_CARD' });
+    sync();
+  } finally {
+    taking = 0;
+    renderPicker();
+  }
+}
+
+/** Dibuja las tablas una vez por ronda; después solo cambia de quién es cada una. */
+function renderPicker() {
+  const picker = $('#picker');
+  if (picker.hidden || !room) return;
+  const seed = tableSeed(room);
+  const count = tableCount(everyone.size);
+  const list = $('#picker-list');
+  if (list.dataset.seed !== seed) list.replaceChildren();
+  list.dataset.seed = seed;
+  for (const card of tables(seed, count).slice(list.children.length)) {
+    list.append(tableButton(list.children.length + 1, card));
+  }
+
+  const owners = new Map([...everyone.values()].map((other) => [tableNumber(seed, other.card), other]));
+  let free = 0;
+  for (const button of list.children) {
+    const number = Number(button.dataset.table);
+    const owner = owners.get(number);
+    const state = owner?.id === player.id ? 'mine' : number === taking ? 'taking' : owner ? 'taken' : 'free';
+    if (state === 'free') free++;
+    if (button.dataset.state === state && state !== 'taken') continue;
+    button.dataset.state = state;
+    button.disabled = state === 'taken';
+    const label = { mine: 'Tuya', taking: 'Pidiendo…', taken: owner?.name, free: 'Libre' }[state];
+    $('.table-owner', button).textContent = label;
+    button.setAttribute('aria-label', `Tabla ${number}, ${label}`);
+  }
+  $('#picker-status').textContent = `Cada tabla es de una sola persona. Quedan ${free} libres.`;
+  $('#picker-done').textContent = `Jugar con la ${myTable() ?? '…'}`;
+}
+
+function tableButton(number, card) {
+  const button = el('button', 'table');
+  button.type = 'button';
+  button.dataset.table = number;
+  const head = el('span', 'table-head');
+  head.append(el('b', '', `N.º ${number}`), el('span', 'table-owner'));
+  const grid = el('span', 'table-grid');
+  grid.append(...card.flat().map((value) => el('i', '', value === FREE ? '★' : String(value))));
+  button.append(head, grid);
+  return button;
 }
 
 // --------------------------------------------------------------------- Marcas
@@ -322,8 +465,10 @@ $('#bingo-button').addEventListener('click', async (event) => {
   button.disabled = true;
   try {
     const result = await api.claimBingo(session, [...marks]);
-    if (!result.accepted) toast(CLAIM_REFUSED[result.reason] ?? 'No se pudo cantar. Intenta de nuevo.');
     await sync();
+    // Si se perdió la respuesta y se repitió el envío, el que "cantó primero" soy yo.
+    const isMine = result.reason === 'checking' && room && isMyClaim();
+    if (!result.accepted && !isMine) toast(CLAIM_REFUSED[result.reason] ?? 'No se pudo cantar. Intenta de nuevo.');
   } catch (error) {
     toast(error.message, { error: true });
   } finally {
@@ -407,6 +552,13 @@ function render() {
     cell.classList.toggle('is-winning', Boolean(win?.cells.includes(index)));
   });
 
+  const isWaiting = room.status === 'waiting';
+  const table = myTable();
+  $('#game-table').textContent = table ? `Tabla ${table}` : '';
+  $('#choose-button').hidden = !isWaiting;
+  $('#bingo-button').hidden = isWaiting;
+  if (!isWaiting) closePicker();
+
   $('#game-hint').textContent = hintMessage(isWinner);
   $('#bingo-button').disabled = room.status === 'checking' || hasWon();
 }
@@ -429,6 +581,7 @@ function hintMessage(isWinner) {
       ? `Todavía no es bingo. ${describeMissing(room.claim.missing)}.`
       : `El bingo de ${room.claim.name} no se confirmó. ¡Sigue el juego!`;
   }
+  if (room.status === 'waiting') return `Se gana con ${describePatterns(room.win_patterns)}. El sorteo evita los empates.`;
   if (room.status !== 'finished') {
     return hasWon() ? '¡Ya ganaste! Ahora juegan los demás.' : `Se gana con ${describePatterns(room.win_patterns)}`;
   }

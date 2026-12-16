@@ -30,17 +30,28 @@ export const callName = (number) => `${letterOf(number)}-${number}`;
  */
 export function randomInt(max) {
   const limit = Math.floor(2 ** 32 / max) * max;
-  const buffer = new Uint32Array(1);
-  do crypto.getRandomValues(buffer);
-  while (buffer[0] >= limit);
-  return buffer[0] % max;
+  let value;
+  do value = nextRandom();
+  while (value >= limit);
+  return value % max;
+}
+
+// crypto es lento de a un número: se piden de a 512.
+const pool = new Uint32Array(512);
+let unused = 0;
+function nextRandom() {
+  if (!unused) {
+    crypto.getRandomValues(pool);
+    unused = pool.length;
+  }
+  return pool[--unused];
 }
 
 /** Fisher-Yates. Devuelve una copia barajada. */
-export function shuffle(items) {
+export function shuffle(items, random = randomInt) {
   const result = [...items];
   for (let i = result.length - 1; i > 0; i--) {
-    const j = randomInt(i + 1);
+    const j = random(i + 1);
     [result[i], result[j]] = [result[j], result[i]];
   }
   return result;
@@ -62,36 +73,79 @@ export function remainingNumbers(called) {
   return remaining;
 }
 
-// ------------------------------------------------------------------ Cartones
+// ------------------------------------------------------------ Tablas numeradas
+//
+// Cada ronda tiene sus tablas n.º 1, 2, 3… Salen de una semilla (la sala y la
+// ronda), así que todos los celulares ven las mismas sin guardarlas en el servidor.
+//
+// Van en tríos que se reparten los 75 números: dos tablas del mismo trío no tienen
+// ningún número en común, y en total cada número está en la misma cantidad de
+// tablas. Así ninguna es mejor que otra.
 
-/**
- * Cartón 5x5 por filas: card[fila][columna]. Cada columna toma 5 números
- * distintos de sus 15 posibles, en orden aleatorio.
- */
-export function generateCard() {
-  const columns = LETTERS.map((_, c) => {
-    const range = Array.from({ length: 15 }, (_, i) => c * 15 + i + 1);
-    return shuffle(range).slice(0, 5);
-  });
-  const card = Array.from({ length: 5 }, (_, r) => columns.map((column) => column[r]));
-  card[2][2] = FREE;
-  return card;
+const MAX_TABLES = 324; // alcanza para los 300 jugadores que caben en una sala
+
+/** Cuántas tablas se ofrecen: siempre sobran, para que el último también escoja. */
+export const tableCount = (players) =>
+  Math.min(MAX_TABLES, Math.max(48, Math.ceil((players + 12) / 12) * 12));
+
+export const tableSeed = (room) => `${room.id}:${room.round}`;
+
+const known = new Map(); // semilla → { cards, numberOf }
+
+/** Todas las tablas de una semilla. Cada una es 5x5 por filas: card[fila][columna]. */
+function deck(seed) {
+  if (known.has(seed)) return known.get(seed);
+  const random = seededRandom(seed);
+  const cards = [];
+  while (cards.length < MAX_TABLES) {
+    const columns = LETTERS.map((_, c) =>
+      shuffle(Array.from({ length: 15 }, (_, i) => c * 15 + i + 1), random));
+    for (const start of [0, 5, 10]) {
+      const card = Array.from({ length: 5 }, (_, r) => columns.map((column) => column[start + r]));
+      card[2][2] = FREE;
+      cards.push(card);
+    }
+  }
+  const result = { cards, numberOf: new Map(cards.map((card, i) => [JSON.stringify(card), i + 1])) };
+  known.clear(); // solo interesa la ronda actual
+  known.set(seed, result);
+  return result;
 }
 
-/** Cartones para varios jugadores a la vez, todos distintos entre sí. */
-export function generateUniqueCards(playerIds) {
-  const used = new Set();
-  const cards = {};
-  for (const id of playerIds) {
-    let card, key;
-    do {
-      card = generateCard();
-      key = JSON.stringify(card);
-    } while (used.has(key));
-    used.add(key);
-    cards[id] = card;
+/** Las primeras `count` tablas: la n.º 1 está en la posición 0. */
+export const tables = (seed, count) => deck(seed).cards.slice(0, count);
+
+/** Qué número de tabla es este cartón, o null si no es de esta ronda. */
+export const tableNumber = (seed, card) => deck(seed).numberOf.get(JSON.stringify(card)) ?? null;
+
+/** Reparte al azar tablas distintas: { id: cartón }. */
+export function dealTables(seed, playerIds) {
+  const free = shuffle(tables(seed, tableCount(playerIds.length)));
+  return Object.fromEntries(playerIds.map((id, i) => [id, free[i]]));
+}
+
+/** Azar repetible: la misma semilla da siempre la misma secuencia (xmur3 + sfc32). */
+function seededRandom(seed) {
+  let h = 1779033703 ^ seed.length;
+  for (let i = 0; i < seed.length; i++) {
+    h = Math.imul(h ^ seed.charCodeAt(i), 3432918353);
+    h = (h << 13) | (h >>> 19);
   }
-  return cards;
+  const mix = () => {
+    h = Math.imul(h ^ (h >>> 16), 2246822507);
+    h = Math.imul(h ^ (h >>> 13), 3266489909);
+    return (h ^= h >>> 16) >>> 0;
+  };
+  let [a, b, c, d] = [mix(), mix(), mix(), mix()];
+  return (max) => {
+    const t = (((a + b) | 0) + d) | 0;
+    d = (d + 1) | 0;
+    a = b ^ (b >>> 9);
+    b = (c + (c << 3)) | 0;
+    c = (c << 21) | (c >>> 11);
+    c = (c + t) | 0;
+    return Math.floor(((t >>> 0) / 2 ** 32) * max);
+  };
 }
 
 // --------------------------------------------------------- Figuras ganadoras
@@ -138,6 +192,57 @@ export function findWin(card, hits, patterns) {
   return (
     FIGURES.find(({ pattern, cells }) => patterns.includes(pattern) && cells.every(isHit)) ?? null
   );
+}
+
+// ---------------------------------------------------------- Un solo ganador
+
+/**
+ * Elige la próxima balota. Es al azar, con una condición: que no ganen dos casi a
+ * la vez. Se baraja un orden completo para todas las que faltan; si en ese orden
+ * el siguiente ganador no le saca `gap` balotas de ventaja a los demás, se
+ * descarta y se baraja otro. De los que sirven, se usa la primera balota.
+ *
+ * Todos los órdenes válidos siguen siendo igual de probables y ninguna tabla tiene
+ * preferencia. Con gap = 0 es un sorteo sin condiciones.
+ *
+ * `cards` son las tablas que todavía pueden ganar (sin las que ya ganaron).
+ */
+export function pickNumber({ called, cards, patterns, gap }) {
+  const remaining = remainingNumbers(called);
+  const lines = cards.map((card) => {
+    const numbers = card.flat();
+    return patterns.flatMap(waysToWin).map((cells) => cells.map((i) => numbers[i]).filter((n) => n !== FREE));
+  });
+  for (let margin = gap; margin > 0; margin--) {
+    for (let attempt = 0; attempt < 150; attempt++) {
+      const order = shuffle(remaining);
+      if (hasLoneWinner([...called, ...order], called.length, lines, margin)) return order[0];
+    }
+  }
+  return remaining[randomInt(remaining.length)];
+}
+
+/** En este orden, ¿el próximo en completar le saca `margin` balotas a los demás? */
+function hasLoneWinner(order, past, lines, margin) {
+  const turn = new Uint8Array(TOTAL_BALLS + 1);
+  order.forEach((number, i) => { turn[number] = i + 1; });
+
+  let previous = -Infinity; // la última que ya se completó y aún no ha cantado
+  let first = Infinity;
+  let second = Infinity;
+  for (const ways of lines) {
+    let end = Infinity; // turno en que esta tabla completa su primera figura
+    for (const numbers of ways) {
+      let last = 0;
+      for (const number of numbers) if (turn[number] > last) last = turn[number];
+      if (last < end) end = last;
+    }
+    if (end <= past) previous = Math.max(previous, end);
+    else if (end < first) [first, second] = [end, first];
+    else if (end < second) second = end;
+  }
+  if (first === Infinity) return true; // ya todas completaron
+  return second - first >= margin && first - previous >= margin;
 }
 
 /**

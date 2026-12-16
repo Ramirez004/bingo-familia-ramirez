@@ -20,8 +20,8 @@
 
 import {
   FREE, LETTERS, PATTERN_LABELS, TOTAL_BALLS, callName, claimedFigure, confirmedMarks, describeMissing,
-  describePatterns, describeWinners, findWin, generateUniqueCards, letterOf, randomInt, randomToken,
-  remainingNumbers, togglePattern,
+  dealTables, describePatterns, describeWinners, findWin, letterOf, pickNumber, randomToken,
+  remainingNumbers, tableNumber, tableSeed, togglePattern,
 } from './bingo.js';
 import * as api from './api.js';
 import { Crank, radiansToTurns } from './crank.js';
@@ -35,8 +35,9 @@ import {
 import { WaysPreview } from './ways.js';
 
 const TURNS_NEEDED = 1;         // vueltas de perilla para que salga una balota
-const SUSPENSE = [0.3, 0.5];    // s de espera, al azar dentro de este rango
-const REVEAL_HOLD = 550;        // ms que la balota queda grande en el centro
+const SUSPENSE = [0.8, 1.2];    // s de espera, al azar dentro de este rango
+const REVEAL_HOLD = 1100;       // ms que la balota queda grande en el centro
+const WIN_GAP = 3;              // balotas de ventaja del ganador; 0 = sorteo sin condiciones
 const OTHER_CONTROL = window.matchMedia('(pointer: coarse)').matches ? 'el botón' : 'ESPACIO';
 
 let session = null;       // { roomId, hostToken }
@@ -56,6 +57,7 @@ let winnerShown = null;   // id del bingo que ya se celebró
 let turned = 0;           // radianes girados para la próxima balota
 let checkShown = null;    // id del bingo que se está verificando o se verificó
 let isVerdictOpen = false; // "no se confirmó" a la vista, esperando al anfitrión
+let playerChanges = 0;    // sube con cada cambio en vivo: descarta listas viejas
 
 // --------------------------------------------------------------- Arranque
 
@@ -173,10 +175,12 @@ async function openRoom(firstRoom) {
   $('#lobby-code').textContent = $('#strip-code').textContent = firstRoom.code;
 
   machine ??= new BallMachine({
-    globe: $('#machine-globe'), layer: $('#machine-balls'), tube: $('#machine-tube'),
+    space: $('.machine-space'), machine: $('#machine'), globe: $('#machine-globe'),
+    layer: $('#machine-balls'), tube: $('#machine-tube'), crank: $('#crank'), hit: $('#machine-hit'),
   });
   crank ??= new Crank({
     area: $('#crank'), arm: $('#crank-arm'), canTurn, onMove: onCrankMove, onNotch: sound.playNotch,
+    onAngle: (angle) => machine.turnCrank(angle),
   });
 
   room = null;
@@ -188,21 +192,31 @@ async function openRoom(firstRoom) {
   stopWatching?.();
   stopWatching = api.watchRoom(session.roomId, {
     onRoom: applyRoom,
-    onPlayer: (player) => { players.set(player.id, player); renderPlayers(); },
-    onPlayerLeft: (id) => { if (players.delete(id)) renderPlayers(); },
+    onPlayer: (player) => {
+      playerChanges++;
+      players.set(player.id, player);
+      renderPlayers();
+    },
+    onPlayerLeft: (id) => {
+      playerChanges++;
+      if (players.delete(id)) renderPlayers();
+    },
     onSync: sync,
-    onStatus: (isLive) => { $('#offline').hidden = isLive; },
+    onStatus: (isOnline) => { $('#offline').hidden = isOnline; },
+    pollEvery: 4000,
   });
 }
 
 async function sync() {
   if (!session) return;
   const { roomId } = session;
+  const changes = playerChanges;
   try {
     const [nextRoom, list] = await Promise.all([api.fetchRoom(roomId), api.fetchPlayers(roomId)]);
     if (session?.roomId !== roomId) return; // cambió de sala mientras tanto
     if (!nextRoom) return leaveToSetup('La sala venció. Crea una nueva.');
-    players = new Map(list.map((player) => [player.id, player]));
+    // Si alguien entró o salió mientras llegaba la lista, esta ya es vieja.
+    if (changes === playerChanges) players = new Map(list.map((player) => [player.id, player]));
     applyRoom(nextRoom);
     renderPlayers();
   } catch { /* sin red: watchRoom vuelve a intentarlo */ }
@@ -218,6 +232,7 @@ function applyRoom(next) {
     return;
   }
   if (room && next.version < room.version) return; // mensaje atrasado
+  if (room && JSON.stringify(next) === JSON.stringify(room)) return; // consulta de rutina, sin novedades
   if (api.isRoomClosed(next)) return leaveToSetup();
 
   const isNewRound = room && next.round !== room.round;
@@ -305,10 +320,15 @@ for (const type of ['pointerup', 'pointercancel']) {
 // ----------------------------------------------------------- Sacar una balota
 
 async function drawBall() {
-  const remaining = remainingNumbers(room.called_numbers);
-  if (!remaining.length) return;
+  if (!remainingNumbers(room.called_numbers).length) return;
 
-  const number = pendingNumber ?? remaining[randomInt(remaining.length)];
+  const hasWon = new Set((room.winners ?? []).map((winner) => winner.player_id));
+  const number = pendingNumber ?? pickNumber({
+    called: room.called_numbers,
+    cards: [...players.values()].filter((player) => !hasWon.has(player.id)).map((player) => player.card),
+    patterns: room.win_patterns,
+    gap: WIN_GAP,
+  });
   pendingNumber = number;
   isDrawing = true;
   renderControls();
@@ -369,7 +389,7 @@ function showReveal(number, from) {
       { transform: 'translate3d(0, 0, 0) scale(1.06) rotate(4deg)', offset: 0.78, easing: 'ease-in-out' },
       { transform: 'none' },
     ],
-    { duration: 280 },
+    { duration: 420 },
   ).finished.catch(() => {});
 }
 
@@ -385,7 +405,7 @@ async function landReveal() {
     current.shade.reverse();
     await current.ball.animate(
       [{ transform: 'none' }, { transform: transformTo(current.ball, target.getBoundingClientRect()) }],
-      { duration: 150, easing: 'cubic-bezier(.5,0,.2,1)', fill: 'forwards' },
+      { duration: 260, easing: 'cubic-bezier(.5,0,.2,1)', fill: 'forwards' },
     ).finished.catch(() => {});
   }
   if (reveal === current) hideReveal();
@@ -417,13 +437,14 @@ async function startNewRound() {
     && room.called_numbers.length < TOTAL_BALLS;
   if (isMidGame && !(await ask({
     title: '¿Empezar otra ronda?',
-    text: 'La partida actual termina y todos reciben un cartón nuevo.',
+    text: 'La partida actual termina y todos eligen una tabla nueva.',
     yes: 'Nueva ronda',
   }))) return;
 
   await act(async () => {
     const list = await api.fetchPlayers(session.roomId);
-    return api.newRound(session, generateUniqueCards(list.map((player) => player.id)));
+    const next = { id: room.id, round: room.round + 1 };
+    return api.newRound(session, dealTables(tableSeed(next), list.map((player) => player.id)));
   });
 }
 
@@ -454,6 +475,7 @@ $('#lobby-names').addEventListener('click', async (event) => {
   }))) return;
   await act(async () => {
     const next = await api.removePlayer(session, player.id);
+    playerChanges++;
     players.delete(player.id);
     renderPlayers();
     return next;
@@ -634,14 +656,18 @@ function renderPlayers() {
   const present = new Map([...list.children].map((item) => [item.dataset.id, item]));
   for (const [id, item] of present) if (!players.has(id)) item.remove();
   for (const player of players.values()) {
-    if (present.has(player.id)) continue;
+    const table = room ? tableNumber(tableSeed(room), player.card) : null;
+    if (present.has(player.id)) {
+      $('small', present.get(player.id)).textContent = table ?? '';
+      continue;
+    }
     const item = el('li');
     item.dataset.id = player.id;
     const remove = el('button', 'remove');
     remove.type = 'button';
     remove.dataset.player = player.id;
     remove.setAttribute('aria-label', `Eliminar a ${player.name}`);
-    item.append(el('span', '', player.name), remove);
+    item.append(el('span', '', player.name), el('small', '', table ? String(table) : ''), remove);
     list.append(item);
   }
 }
@@ -771,8 +797,9 @@ async function renderWinner() {
   const hits = room.claim ? confirmedMarks(room.claim, room.called_numbers) : called;
   const win = winner && findWin(winner.card, hits, room.win_patterns);
   const place = room.winners?.length ?? 1;
+  const table = winner && tableNumber(tableSeed(room), winner.card);
   $('#winner-detail').textContent =
-    `${place > 1 ? `${place}.º bingo · ` : ''}${win ? `${PATTERN_LABELS[win.pattern]} en ` : ''}${called.size} balotas`;
+    `${table ? `Tabla ${table} · ` : ''}${place > 1 ? `${place}.º bingo · ` : ''}${win ? `${PATTERN_LABELS[win.pattern]} en ` : ''}${called.size} balotas`;
   $('#winner-card').replaceChildren(
     ...(winner?.card.flat() ?? []).map((number, index) => {
       const cell = el('span', '', number === FREE ? 'FREE' : String(number));
