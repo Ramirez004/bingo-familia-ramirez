@@ -14,12 +14,13 @@
 // Flujo de un bingo:
 //   1. alguien canta: la sala llega en 'checking' y no se pueden sacar balotas
 //   2. se muestra su cartón y se revisa casilla por casilla
-//   3. el servidor confirma (termina la ronda) o no (todos siguen jugando)
+//   3. el servidor confirma o no; si no, todos siguen jugando
+//   4. con ganador, el anfitrión elige: seguir la misma partida u otra ronda
 // ============================================================================
 
 import {
   FREE, LETTERS, PATTERN_LABELS, TOTAL_BALLS, callName, claimedFigure, confirmedMarks, describeMissing,
-  describePatterns, findWin, generateUniqueCards, letterOf, randomInt, randomToken,
+  describePatterns, describeWinners, findWin, generateUniqueCards, letterOf, randomInt, randomToken,
   remainingNumbers,
 } from './bingo.js';
 import * as api from './api.js';
@@ -49,7 +50,7 @@ let isDrawing = false;    // una balota va de la esfera al centro
 let queuedRoom = null;    // cambios que llegaron durante esa animación
 let pendingNumber = null; // balota sorteada que no se pudo guardar: se reintenta
 let reveal = null;        // balota grande en pantalla
-let winnerShown = null;   // ronda cuyo ganador ya se celebró
+let winnerShown = null;   // id del bingo que ya se celebró
 
 let turned = 0;           // radianes girados para la próxima balota
 let checkShown = null;    // id del bingo que se está verificando o se verificó
@@ -212,6 +213,8 @@ function applyRoom(next) {
   if (api.isRoomClosed(next)) return leaveToSetup();
 
   const isNewRound = room && next.round !== room.round;
+  // En el celular la sala de espera y el juego son páginas largas distintas.
+  if ((room?.status === 'waiting') !== (next.status === 'waiting')) window.scrollTo(0, 0);
   room = next;
   if (isNewRound) {
     pendingNumber = null;
@@ -406,7 +409,7 @@ async function startNewRound() {
     && room.called_numbers.length < TOTAL_BALLS;
   if (isMidGame && !(await ask({
     title: '¿Empezar otra ronda?',
-    text: 'La partida actual termina sin ganador y todos reciben un cartón nuevo.',
+    text: 'La partida actual termina y todos reciben un cartón nuevo.',
     yes: 'Nueva ronda',
   }))) return;
 
@@ -416,8 +419,12 @@ async function startNewRound() {
   });
 }
 
+/** Ya hubo ganador, pero se siguen sacando balotas para buscar otro. */
+const continueGame = () => act(() => api.continueGame(session));
+
 $('#main-button').addEventListener('click', (event) => {
   if (room.status === 'waiting') act(() => api.startGame(session));
+  else if (room.status === 'finished') continueGame();
   else if (!canDraw()) startNewRound();
   else if (event.detail === 0) crank.push(true); // Enter o lector de pantalla: gira sola
 });
@@ -426,8 +433,24 @@ holdToTurn($('#machine-hit'));
 $('#reveal').addEventListener('click', () => { if (!isDrawing) landReveal(); });
 $('#check-continue').addEventListener('click', closeCheck);
 $('#round-button').addEventListener('click', startNewRound);
+$('#winner-continue').addEventListener('click', continueGame);
 $('#winner-round').addEventListener('click', startNewRound);
 $('#winner-board').addEventListener('click', () => { $('#winner').hidden = true; });
+
+$('#lobby-names').addEventListener('click', async (event) => {
+  const player = players.get(event.target.closest('button')?.dataset.player);
+  if (!player || !(await ask({
+    title: `¿Eliminar a ${player.name}?`,
+    text: 'Pierde su cartón. Si fue un error, puede volver a entrar con el código.',
+    yes: 'Eliminar',
+  }))) return;
+  await act(async () => {
+    const next = await api.removePlayer(session, player.id);
+    players.delete(player.id);
+    renderPlayers();
+    return next;
+  });
+});
 
 $('#reset-button').addEventListener('click', async () => {
   if (await ask({
@@ -514,6 +537,7 @@ function render() {
   const called = room.called_numbers;
   const isWaiting = room.status === 'waiting';
 
+  $('#host').dataset.status = room.status;
   $('#lobby').hidden = !isWaiting;
   $('#live').hidden = isWaiting;
   $('#strip-join').hidden = isWaiting;
@@ -543,6 +567,7 @@ function render() {
 
   roomPicker.set(room.win_patterns);
   $('#strip-patterns').textContent = `Gana: ${describePatterns(room.win_patterns)}`;
+  $('#strip-winners').textContent = describeWinners(room.winners ?? []);
 
   renderPlayers();
   renderControls();
@@ -555,37 +580,44 @@ function renderControls() {
   const isOut = room.called_numbers.length === TOTAL_BALLS;
   const main = $('#main-button');
 
-  const isOver = room.status === 'finished' || (isOut && !isDrawing);
-  $('#main-label').textContent = isWaiting ? 'Iniciar partida' : isOver ? 'Nueva ronda' : 'Girar la perilla';
+  const isFinished = room.status === 'finished';
+  $('#main-label').textContent = isWaiting ? 'Iniciar partida'
+    : isFinished ? 'Seguir jugando'
+    : isOut && !isDrawing ? 'Nueva ronda'
+    : 'Girar la perilla';
   main.disabled = isBusy || isDrawing || room.status === 'checking';
 
   $('#crank').classList.toggle('is-ready', canDraw() && !isDrawing);
 
   const hint = $('#stage-hint');
   hint.classList.toggle('is-final', isOut && room.status === 'playing');
-  if (isWaiting) hint.textContent = 'Inicia cuando todos tengan su cartón.';
-  else if (room.status === 'finished') hint.textContent = 'La ronda terminó.';
+  if (isWaiting) {
+    hint.textContent = players.size ? `${countPlayers()} en la sala. Inicia cuando estén todos.`
+      : 'Inicia cuando todos tengan su cartón.';
+  }
+  else if (isFinished) hint.textContent = 'Sigan con las mismas balotas o empiecen otra ronda.';
   else if (isDrawing) hint.textContent = 'Ya viene la balota…';
   else if (isOut) hint.textContent = '¡Salieron las 75 balotas! Quien tenga bingo todavía puede cantarlo.';
   else {
-    const turns = TURNS_NEEDED === 1 ? 'una vuelta' : `${TURNS_NEEDED} vueltas`;
-    hint.textContent = `Dale ${turns} a la perilla, o mantén presionado ${OTHER_CONTROL}.`;
+    const turn = TURNS_NEEDED === 1 ? 'Gira la perilla' : `Dale ${TURNS_NEEDED} vueltas a la perilla`;
+    hint.textContent = `${turn} o mantén presionado ${OTHER_CONTROL}.`;
   }
 
   // "Nueva ronda" no se repite cuando ya es el botón principal.
-  $('#round-button').hidden = isWaiting || !canDraw();
+  $('#round-button').hidden = isWaiting || !(canDraw() || isFinished);
   // Cerrar la sala en plena partida sería un accidente caro: primero hay que terminarla.
   $('#close-button').hidden = ['playing', 'checking'].includes(room.status);
-  for (const id of ['#round-button', '#reset-button', '#close-button', '#winner-round']) {
+  for (const id of ['#round-button', '#reset-button', '#close-button', '#winner-round', '#winner-continue']) {
     $(id).disabled = isBusy || isDrawing;
   }
 }
 
+const countPlayers = () => (players.size === 1 ? '1 jugador' : `${players.size} jugadores`);
+
 function renderPlayers() {
-  const count = players.size;
-  const label = count === 1 ? '1 jugador' : `${count} jugadores`;
-  $('#lobby-count').textContent = count ? `${label} en la sala` : 'Todavía no entra nadie';
-  $('#strip-count').textContent = label;
+  $('#lobby-count').textContent = players.size ? `${countPlayers()} en la sala` : 'Todavía no entra nadie';
+  $('#strip-count').textContent = countPlayers();
+  if (room?.status === 'waiting') renderControls(); // también dice cuántos hay
 
   // Solo se agregan o quitan los que cambian: así cada nombre aparece animado una vez.
   const list = $('#lobby-names');
@@ -593,8 +625,13 @@ function renderPlayers() {
   for (const [id, item] of present) if (!players.has(id)) item.remove();
   for (const player of players.values()) {
     if (present.has(player.id)) continue;
-    const item = el('li', '', player.name);
+    const item = el('li');
     item.dataset.id = player.id;
+    const remove = el('button', 'remove');
+    remove.type = 'button';
+    remove.dataset.player = player.id;
+    remove.setAttribute('aria-label', `Eliminar a ${player.name}`);
+    item.append(el('span', '', player.name), remove);
     list.append(item);
   }
 }
@@ -710,8 +747,9 @@ async function renderWinner() {
     $('#winner').hidden = true;
     return;
   }
-  if (winnerShown === room.round) return; // ya se celebró; el host pudo cerrarlo
-  winnerShown = room.round;
+  const bingo = room.claim?.id ?? room.round;
+  if (winnerShown === bingo) return; // ya se celebró; el host pudo cerrarlo
+  winnerShown = bingo;
 
   const winner = players.get(room.winner_id)
     ?? (await api.fetchPlayer(room.winner_id).catch(() => null));
@@ -722,8 +760,9 @@ async function renderWinner() {
   const called = new Set(room.called_numbers);
   const hits = room.claim ? confirmedMarks(room.claim, room.called_numbers) : called;
   const win = winner && findWin(winner.card, hits, room.win_patterns);
+  const place = room.winners?.length ?? 1;
   $('#winner-detail').textContent =
-    `${win ? `${PATTERN_LABELS[win.pattern]} en ` : ''}${called.size} balotas`;
+    `${place > 1 ? `${place}.º bingo · ` : ''}${win ? `${PATTERN_LABELS[win.pattern]} en ` : ''}${called.size} balotas`;
   $('#winner-card').replaceChildren(
     ...(winner?.card.flat() ?? []).map((number, index) => {
       const cell = el('span', '', number === FREE ? 'FREE' : String(number));

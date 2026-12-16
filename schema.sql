@@ -145,6 +145,7 @@ create table if not exists public.rooms (
   code           text        not null unique
                              check (code ~ '^[A-Z0-9]{4,6}$'),
   -- waiting → playing ⇄ checking (alguien cantó bingo) → finished
+  -- Desde finished el host puede volver a playing y buscar otro ganador.
   status         text        not null default 'waiting',
   -- Figuras con las que se gana. La elige el host antes de empezar.
   win_patterns   text[]      not null default array['row', 'column', 'diagonal']
@@ -157,6 +158,9 @@ create table if not exists public.rooms (
   -- Último bingo cantado: { id, player_id, name, marks, called, result,
   -- pattern, missing }. result: 'pending' | 'valid' | 'invalid'.
   claim          jsonb,
+  -- Quiénes ya ganaron en esta ronda, en orden: [{ player_id, name, pattern,
+  -- called }]. Si el host sigue la partida, ellos ya no pueden cantar.
+  winners        jsonb       not null default '[]',
   -- round sube en cada ronda nueva; version sube en cada cambio (los clientes
   -- la usan para descartar mensajes de Realtime que lleguen fuera de orden).
   round          int         not null default 1,
@@ -176,6 +180,7 @@ create table if not exists public.players (
 
 -- Para bases creadas con una versión anterior de este archivo.
 alter table public.rooms add column if not exists claim jsonb;
+alter table public.rooms add column if not exists winners jsonb not null default '[]';
 alter table public.rooms drop constraint if exists rooms_status_check;
 alter table public.rooms add constraint rooms_status_check
   check (status in ('waiting', 'playing', 'checking', 'finished'));
@@ -369,6 +374,29 @@ begin
 end;
 $$;
 
+-- Saca a un jugador de la sala. Solo antes de que empiece la partida. Pierde su
+-- cartón; si fue un error, puede volver a entrar con el código.
+create or replace function public.remove_player(
+  p_room_id uuid, p_host_token text, p_player_id uuid
+)
+returns public.rooms
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_room public.rooms := bingo_private.lock_room_as_host(p_room_id, p_host_token);
+begin
+  if v_room.status <> 'waiting' then
+    raise exception 'GAME_STARTED';
+  end if;
+
+  -- Si ya se había salido, no borra nada y no es un error.
+  delete from public.players where id = p_player_id and room_id = p_room_id;
+  return v_room;
+end;
+$$;
+
 -- waiting → playing
 create or replace function public.start_game(p_room_id uuid, p_host_token text)
 returns public.rooms
@@ -464,11 +492,36 @@ begin
   update public.rooms
      set status    = case when v_pattern is null then 'playing' else 'finished' end,
          winner_id = case when v_pattern is null then null else v_player.id end,
+         winners   = case when v_pattern is null then winners
+                     else winners || jsonb_build_array(jsonb_build_object(
+                       'player_id', v_player.id,
+                       'name', v_player.name,
+                       'pattern', v_pattern,
+                       'called', cardinality(v_room.called_numbers))) end,
          claim     = claim || jsonb_build_object(
            'result', case when v_pattern is null then 'invalid' else 'valid' end,
            'pattern', v_pattern,
            'missing', to_jsonb(v_missing))
    where id = p_room_id returning * into v_room;
+  return v_room;
+end;
+$$;
+
+-- finished → playing: la misma partida sigue, con las balotas que ya salieron y
+-- los mismos cartones, para buscar otro ganador.
+create or replace function public.continue_game(p_room_id uuid, p_host_token text)
+returns public.rooms
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_room public.rooms := bingo_private.lock_room_as_host(p_room_id, p_host_token);
+begin
+  if v_room.status = 'finished' then
+    update public.rooms set status = 'playing', winner_id = null, claim = null
+    where id = p_room_id returning * into v_room;
+  end if;
   return v_room;
 end;
 $$;
@@ -498,7 +551,7 @@ begin
 
   update public.rooms
      set status = 'waiting', called_numbers = '{}', current_number = null,
-         winner_id = null, claim = null, round = round + 1
+         winner_id = null, claim = null, winners = '[]', round = round + 1
    where id = p_room_id returning * into v_room;
   return v_room;
 end;
@@ -518,7 +571,7 @@ begin
 
   update public.rooms
      set status = 'waiting', called_numbers = '{}', current_number = null,
-         winner_id = null, claim = null, round = round + 1
+         winner_id = null, claim = null, winners = '[]', round = round + 1
    where id = p_room_id returning * into v_room;
   return v_room;
 end;
@@ -551,7 +604,8 @@ $$;
 -- valida y se rechaza si ya existe en la sala (el cliente genera otro).
 --
 -- Con balotas ya cantadas no se puede entrar: alguien podría armar un cartón a la
--- medida de los números que ya salieron. Esa persona entra en la ronda siguiente.
+-- medida de los números que ya salieron. Tampoco cuando ya hay ganador, porque la
+-- partida puede seguir. Esa persona entra en la ronda siguiente.
 create or replace function public.join_room(
   p_code text, p_name text, p_card jsonb, p_player_token text
 )
@@ -589,7 +643,7 @@ begin
   ) then
     raise exception 'NAME_TAKEN';
   end if;
-  if v_room.status in ('playing', 'checking') and cardinality(v_room.called_numbers) > 0 then
+  if cardinality(v_room.called_numbers) > 0 then
     raise exception 'GAME_STARTED';
   end if;
   if (select count(*) from public.players where room_id = v_room.id) >= 300 then
@@ -655,6 +709,11 @@ begin
     return jsonb_build_object('accepted', false, 'reason', 'not_playing');
   elsif v_room.status <> 'playing' then
     return jsonb_build_object('accepted', false, 'reason', v_room.status); -- checking | finished
+  end if;
+
+  -- Quien ya ganó en esta ronda deja el turno a los demás.
+  if v_room.winners @> jsonb_build_array(jsonb_build_object('player_id', p_player_id)) then
+    return jsonb_build_object('accepted', false, 'reason', 'already_won');
   end if;
 
   -- Se relee el cartón ya con la sala bloqueada, por si justo hubo nueva ronda.
@@ -727,9 +786,11 @@ begin
   foreach v_fn in array array[
     'public.create_room(text, text[])',
     'public.set_win_patterns(uuid, text, text[])',
+    'public.remove_player(uuid, text, uuid)',
     'public.start_game(uuid, text)',
     'public.draw_number(uuid, text, int)',
     'public.resolve_claim(uuid, text)',
+    'public.continue_game(uuid, text)',
     'public.new_round(uuid, text, jsonb)',
     'public.reset_room(uuid, text)',
     'public.close_room(uuid, text)',

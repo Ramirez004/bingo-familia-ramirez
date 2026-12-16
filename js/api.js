@@ -17,7 +17,7 @@ const REQUEST_TIMEOUT = 10_000;
 
 const MESSAGES = {
   NOT_CONFIGURED: 'Falta conectar Supabase: pon tu URL y tu anon key en js/config.js.',
-  NO_SCHEMA: 'Supabase respondió, pero faltan las tablas. Ejecuta schema.sql en el SQL Editor.',
+  NO_SCHEMA: 'Falta instalar o actualizar la base de datos: ejecuta schema.sql en el SQL Editor de Supabase.',
   BAD_KEY: 'Supabase rechazó la clave. Revisa SUPABASE_ANON_KEY en js/config.js.',
   NETWORK: 'No hay conexión con el servidor. Revisa el internet e intenta de nuevo.',
   UNKNOWN: 'Algo falló en el servidor. Intenta de nuevo.',
@@ -94,9 +94,13 @@ export const createRoom = (hostToken, patterns) =>
   rpc('create_room', { p_host_token: hostToken, p_win_patterns: patterns });
 export const setWinPatterns = (session, patterns) =>
   asHost('set_win_patterns', session, { p_win_patterns: patterns });
+export const removePlayer = (session, playerId) =>
+  asHost('remove_player', session, { p_player_id: playerId });
 export const startGame = (session) => asHost('start_game', session);
 export const drawNumber = (session, number) => asHost('draw_number', session, { p_number: number });
 export const resolveClaim = (session) => asHost('resolve_claim', session);
+/** Después de un ganador: la misma partida sigue para buscar otro. */
+export const continueGame = (session) => asHost('continue_game', session);
 export const newRound = (session, cards) => asHost('new_round', session, { p_cards: cards });
 export const resetRoom = (session) => asHost('reset_room', session);
 export const closeRoom = (session) => asHost('close_room', session);

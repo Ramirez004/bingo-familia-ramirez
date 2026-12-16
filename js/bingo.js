@@ -162,3 +162,12 @@ export function describeMissing(numbers) {
   const names = joinWith(numbers.map(callName), letterOf(numbers.at(-1)) === 'I' ? 'e' : 'y');
   return `${numbers.length === 1 ? 'No ha salido' : 'No han salido'} ${names}`;
 }
+
+/** [{ name: 'Ana' }, { name: 'Luis' }] → "Ya ganaron Ana y Luis". Si son muchos, la cantidad. */
+export function describeWinners(winners) {
+  if (!winners.length) return '';
+  if (winners.length > 3) return `Ya ganaron ${winners.length} jugadores`;
+  const names = winners.map((winner) => winner.name);
+  const last = /^h?i(?!e)/i.test(names.at(-1)) ? 'e' : 'y';
+  return `${names.length === 1 ? 'Ya ganó' : 'Ya ganaron'} ${joinWith(names, last)}`;
+}

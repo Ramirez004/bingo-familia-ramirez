@@ -54,9 +54,15 @@ export class Crank {
     this.drag = { pointerId: event.pointerId, angle: this.pointerAngle(event), pending: 0 };
   }
 
+  /** En un celular lento un solo evento trae varios puntos: se siguen todos. */
   follow(event) {
     if (this.drag?.pointerId !== event.pointerId) return;
-    const angle = this.pointerAngle(event);
+    const trail = event.getCoalescedEvents?.() ?? [];
+    for (const point of trail.length ? trail : [event]) this.trace(point);
+  }
+
+  trace(point) {
+    const angle = this.pointerAngle(point);
     if (angle === null) return;
     if (this.drag.angle !== null) {
       // Diferencia por el camino corto: pasar de 359° a 1° son 2°, no -358°.

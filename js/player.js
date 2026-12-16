@@ -125,8 +125,8 @@ async function waitForNextRound(code, name) {
     $('#queue-ball').replaceChildren(
       ...(next.current_number ? [ballElement(next.current_number)] : []),
     );
-    const isUnderWay = ['playing', 'checking'].includes(next.status) && next.called_numbers.length > 0;
-    if (joining || isUnderWay) return;
+    // También con ganador: la partida puede seguir con las mismas balotas.
+    if (joining || next.called_numbers.length > 0) return;
 
     joining = true;
     try {
@@ -162,7 +162,7 @@ async function resume() {
       api.fetchRoom(session.roomId),
     ]);
     if (!savedRoom || api.isRoomClosed(savedRoom)) return forget('La sala en la que estabas ya se cerró.');
-    if (!savedPlayer) return forget('El anfitrión reinició la sala. Entra de nuevo.', session.code);
+    if (!savedPlayer) return forget('Ya no estás en la sala. Entra de nuevo.', session.code);
     player = savedPlayer;
     await enterGame(savedRoom);
   } catch (error) {
@@ -200,16 +200,25 @@ async function enterGame(firstRoom) {
 
   stopWatching = api.watchRoom(session.roomId, {
     onRoom: applyRoom,
+    onPlayerLeft: (id) => { if (id === session?.playerId) sync(); },
     onSync: sync,
     onStatus: (isLive) => { $('#offline').hidden = isLive; },
   });
 }
 
 async function sync() {
+  if (!session) return;
+  const { roomId, playerId } = session;
   try {
-    const next = await api.fetchRoom(session.roomId);
-    if (next) await applyRoom(next);
-    else forget('La sala en la que estabas ya se cerró.');
+    let [next, me] = await Promise.all([api.fetchRoom(roomId), api.fetchPlayer(playerId)]);
+    // Sin mi fila: ¿me eliminaron o reiniciaron la sala? Lo dice la ronda, leída después.
+    if (!me) next = await api.fetchRoom(roomId);
+    if (session?.playerId !== playerId) return; // salió mientras tanto
+
+    if (!next) forget('La sala en la que estabas ya se cerró.');
+    else if (!me && next.round === room.round && !api.isRoomClosed(next)) {
+      forget('El anfitrión te sacó de la sala. Si fue un error, entra de nuevo.', session.code);
+    } else await applyRoom(next);
   } catch { /* sin red: watchRoom vuelve a intentarlo */ }
 }
 
@@ -229,7 +238,7 @@ async function applyRoomNow(next) {
 
   const newRound = next.round !== room.round;
   const justFinished = next.status === 'finished' && room.status !== 'finished';
-
+  const isContinued = !newRound && room.status === 'finished' && next.status === 'playing';
 
   if (newRound) {
     // Ronda nueva = cartón nuevo. Si ya no existo, el host reinició la sala.
@@ -254,9 +263,13 @@ async function applyRoomNow(next) {
   if (!session) return; // salió de la sala mientras tanto
   render();
   if (justFinished && room.winner_id === player.id) confetti(document.body, 110);
+  if (isContinued && !hasWon()) toast('¡El juego sigue! Todavía puedes ganar.');
 }
 
 const isMyClaim = () => room.claim?.player_id === player.id;
+
+/** ¿Ya gané en esta ronda? Si la partida sigue, les toca a los demás. */
+const hasWon = () => (room.winners ?? []).some((winner) => winner.player_id === player.id);
 
 async function loadWinner() {
   if (!room.winner_id) winnerName = '';
@@ -291,6 +304,7 @@ $('#card-grid').addEventListener('click', (event) => {
 const CLAIM_REFUSED = {
   checking: 'Alguien cantó primero. Si no se confirma, canta de nuevo.',
   finished: 'Alguien cantó bingo primero.',
+  already_won: 'Ya ganaste esta ronda. Ahora juegan los demás.',
   already_checked: 'Ese cartón ya se verificó. Espera otra balota o corrige tus marcas.',
   incomplete: 'Todavía no tienes una figura completa.',
   not_playing: 'La partida todavía no empieza.',
@@ -394,7 +408,7 @@ function render() {
   });
 
   $('#game-hint').textContent = hintMessage(isWinner);
-  $('#bingo-button').disabled = room.status === 'checking';
+  $('#bingo-button').disabled = room.status === 'checking' || hasWon();
 }
 
 /** ¿El último bingo no se confirmó y todavía no ha salido otra balota? */
@@ -415,8 +429,12 @@ function hintMessage(isWinner) {
       ? `Todavía no es bingo. ${describeMissing(room.claim.missing)}.`
       : `El bingo de ${room.claim.name} no se confirmó. ¡Sigue el juego!`;
   }
-  if (room.status !== 'finished') return `Se gana con ${describePatterns(room.win_patterns)}`;
-  return isWinner ? '¡Ganaste! Tu nombre está en la pantalla grande.' : `¡Bingo de ${winnerName}! Espera la próxima ronda.`;
+  if (room.status !== 'finished') {
+    return hasWon() ? '¡Ya ganaste! Ahora juegan los demás.' : `Se gana con ${describePatterns(room.win_patterns)}`;
+  }
+  return isWinner
+    ? '¡Ganaste! Tu nombre está en la pantalla del anfitrión.'
+    : `¡Bingo de ${winnerName}! Espera: el juego puede seguir.`;
 }
 
 hangLights($('#lights'));

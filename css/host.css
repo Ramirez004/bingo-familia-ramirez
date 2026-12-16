@@ -1,7 +1,9 @@
 /* ============================================================================
-   ANFITRIÓN · tablet o computador en horizontal, sin desplazamiento
-   A la izquierda la balotera en la nieve; a la derecha el tablero que todos
-   leen de lejos.
+   ANFITRIÓN
+   Computador o tablet en horizontal: sin desplazamiento. A la izquierda la
+   balotera en la nieve; a la derecha el tablero que todos leen de lejos.
+   Celular: la balotera ocupa la pantalla, al alcance del pulgar, y el tablero
+   queda debajo. Esas reglas están al final del archivo.
    ========================================================================= */
 
 /* En un televisor o monitor grande todo el texto crece con la pantalla. */
@@ -268,12 +270,13 @@ html { font-size: clamp(16px, 1.15vw, 28px); }
    agarrar, no solo la bolita. */
 
 .crank {
+  --w: calc(var(--d) * .44);
   position: absolute;
   z-index: 5;
-  left: calc(var(--d) * .62);
-  bottom: calc(var(--d) * -.055);
-  width: calc(var(--d) * .44);
-  height: calc(var(--d) * .44);
+  left: calc(var(--d) * .84 - var(--w) / 2);
+  bottom: calc(var(--d) * .165 - var(--w) / 2);
+  width: var(--w);
+  height: var(--w);
   border-radius: 50%;
   cursor: grab;
   touch-action: none;
@@ -363,7 +366,9 @@ html { font-size: clamp(16px, 1.15vw, 28px); }
 }
 .lobby-players ul { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 8px; overflow-y: auto; }
 .lobby-players li {
-  padding: 6px 16px;
+  display: flex;
+  align-items: center;
+  padding-left: 16px;
   border-radius: 999px;
   background: var(--panel-raised);
   font-size: 1.25rem;
@@ -371,6 +376,36 @@ html { font-size: clamp(16px, 1.15vw, 28px); }
   animation: pop .35s var(--ease-out);
 }
 @keyframes pop { from { transform: scale(0); } }
+.lobby-players li span { overflow-wrap: anywhere; }
+
+/* La equis para eliminar a alguien antes de empezar */
+.remove {
+  flex: none;
+  position: relative;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--panel-text);
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.remove::before, .remove::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 16px;
+  height: 3px;
+  border-radius: 2px;
+  background: currentColor;
+  translate: -50% -50%;
+  rotate: 45deg;
+}
+.remove::after { rotate: -45deg; }
+.remove:is(:hover, :active) { background: var(--candy); color: #fff; }
 
 /* ------------------------------------------------------ Historial y tablero */
 
@@ -442,6 +477,8 @@ html { font-size: clamp(16px, 1.15vw, 28px); }
 .strip-code { font: 400 2.25rem/1 var(--display); color: var(--gold); letter-spacing: .04em; }
 .strip-info { max-width: 19ch; margin-left: 6px; }
 .strip-info strong { color: #fff; }
+.strip-winners { display: block; color: var(--gold); font-weight: 600; }
+.strip-winners:empty { display: none; }
 .strip-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
 .strip-buttons .button { padding-inline: .9em; }
 
@@ -461,9 +498,10 @@ html { font-size: clamp(16px, 1.15vw, 28px); }
   inset: 0;
   display: grid;
   grid-template-columns: auto minmax(0, 30rem);
-  place-content: center;
+  place-content: safe center;
   align-items: center;
   gap: clamp(24px, 5vw, 80px);
+  overflow-y: auto;
   padding: 28px;
   background: radial-gradient(ellipse 90% 80% at 40% 45%, var(--sky-light), var(--panel) 80%);
   color: #fff;
@@ -543,7 +581,7 @@ html { font-size: clamp(16px, 1.15vw, 28px); }
 #winner-detail { font-size: 1.375rem; font-weight: 600; }
 .winner-card {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 3px;
   width: min(34vh, 80vw);
   padding: 10px;
@@ -558,6 +596,7 @@ html { font-size: clamp(16px, 1.15vw, 28px); }
   font: 400 clamp(.625rem, 2.3vh, 1.25rem)/1 var(--display);
   color: #8b9c94;
 }
+.winner-card span:nth-child(13) { font-size: clamp(.5rem, 1.45vh, .8rem); }
 .winner-card span.is-hit { color: var(--ink); background: #ffd970; }
 .winner-card span.is-winning { background: #0f8a41; color: #fff; }
 .winner-buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 6px; }
@@ -596,7 +635,7 @@ html { font-size: clamp(16px, 1.15vw, 28px); }
   font-weight: 600;
 }
 
-/* --------------------------------------------- Tablet vertical o ventana angosta */
+/* ------------------------------------------------------------ Tablet vertical */
 
 @media (max-aspect-ratio: 1/1) {
   .host { grid-template-columns: minmax(0, 1fr); grid-template-rows: 48dvh auto; height: auto; min-height: 100dvh; overflow: visible; }
@@ -608,4 +647,181 @@ html { font-size: clamp(16px, 1.15vw, 28px); }
   .check-sheet { width: min(54vh, 86vw); }
   .check-text { justify-items: center; }
   .check-verdict { font-size: min(5.4vw, 3rem); }
+}
+
+/* ----------------------------------------------------------- Celular vertical */
+/* Todo en una columna que se desplaza. Los paneles de la derecha se reparten
+   con order, sin cambiar el HTML. */
+
+@media (max-aspect-ratio: 1/1) and (max-width: 600px) {
+  .host {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding-top: calc(env(safe-area-inset-top) + 40px);
+    background: var(--panel);
+    color: #fff;
+  }
+  .host > .lights { --h: 32px; }
+  .side, .live { display: contents; }
+  .side-title { order: 1; padding: 0 16px; font-size: min(1.875rem, 8.4vw); white-space: nowrap; }
+
+  /* Sala de espera: el QR, quiénes entraron y, siempre a la mano, "Iniciar". */
+  .lobby { order: 2; grid-template: auto / minmax(0, 1fr); justify-items: center; gap: 18px; padding: 0 16px; text-align: center; }
+  .lobby-qr { width: min(62vw, 38svh, 260px); }
+  .lobby-code { margin: 2px 0 12px; font-size: 3.5rem; }
+  .lobby-info .patterns { justify-content: center; }
+  .lobby-players { width: 100%; text-align: left; }
+  .lobby-players ul { max-height: none; overflow: visible; }
+
+  .host[data-status='waiting'] .strip { order: 3; border-top: 0; padding-top: 0; }
+  .host[data-status='waiting'] .stage {
+    position: sticky;
+    z-index: 4;
+    bottom: 0;
+    order: 4;
+    display: block;
+    height: auto;
+    margin-top: auto;
+    padding: 12px 16px max(10px, env(safe-area-inset-bottom));
+    border-radius: 22px 22px 0 0;
+    background: var(--snow);
+    color: var(--ink);
+  }
+  .host[data-status='waiting'] :is(.machine-space, .stage-tools, .snow) { display: none; }
+
+  /* En juego: última balota, balotera y botón caben sin desplazarse. */
+  .history { order: 2; min-height: calc(min(64px, 17vw) + 26px); gap: 10px; padding: 0 16px; }
+  .history ol { gap: min(6px, 1.5vw); }
+  .history li { --s: min(38px, 10.2vw); gap: 4px; }
+  .history li:first-child { --s: min(64px, 17vw); margin-right: 4px; }
+  .history-name { font-size: .875rem; }
+  .history li:first-child .history-name { font-size: 1.125rem; }
+  #history:empty::before { font-size: 1.0625rem; }
+  .counter { font-size: 1rem; }
+  .counter strong { font-size: 2.25rem; }
+
+  .stage {
+    --forest: 17rem;
+    order: 3;
+    height: clamp(350px, calc(100svh - 196px - env(safe-area-inset-top)), 620px);
+    gap: 10px;
+    padding: 12px 16px;
+    color: var(--ink);
+  }
+  .stage-tools { inset: 6px 4px auto; }
+  .stage-action { gap: 10px; }
+  .stage-action .button { width: 100%; min-height: 66px; font-size: 1.5rem; }
+  .stage-action p { font-size: 1rem; }
+  .machine-space { place-items: start center; }
+  .machine { --d: min(80cqw, 64cqh); }
+  /* Más grande que en la tablet: se agarra con el dedo, no con el mouse. */
+  .crank { --w: max(var(--d) * .54, 112px); }
+  /* La esfera deja pasar el dedo para poder bajar hasta el tablero. */
+  .machine-hit { display: none; }
+
+  /* Tablero en columnas, como el cartón: B-I-N-G-O arriba y 15 números abajo. */
+  .board {
+    container-type: normal;
+    order: 4;
+    grid-auto-flow: column;
+    grid-template: auto repeat(15, 34px) / repeat(5, 1fr);
+    gap: 4px 6px;
+    aspect-ratio: auto;
+    padding: 0 16px;
+  }
+  .board-letter { padding: 8px 0; font-size: 1.375rem; }
+  .board-cell { font-size: 1.0625rem; }
+
+  .strip { order: 5; margin: 0 16px; padding: 14px 0 max(16px, env(safe-area-inset-bottom)); }
+  .strip-join { flex-wrap: wrap; width: 100%; }
+  .strip-info { flex: 1 1 9rem; max-width: none; margin-left: 0; }
+  .strip-buttons { width: 100%; }
+  .strip-buttons .button { flex: 1; }
+
+  .check { gap: 18px; padding: 16px; }
+  .check-sheet { width: min(84vw, 44svh); padding: 10px; border-radius: 18px; }
+  .check-card span { border-radius: 8px; font-size: min(6vw, 3.4svh); }
+  .check-card span:nth-child(13) { font-size: min(3.4vw, 1.9svh); }
+  .check-letters span { font-size: min(6vw, 3.2svh); }
+  .check-text { gap: 12px; }
+  .check-text h2 { font-size: 1.75rem; }
+  .check-verdict { min-height: 0; font-size: 1.375rem; }
+  .check-detail { min-height: 2.8em; font-size: 1.125rem; }
+
+  .winner { padding: 14px; }
+  .winner h2 { font-size: min(3.25rem, 9svh); }
+  #winner-detail { font-size: 1.125rem; }
+  .winner-card { width: min(62vw, 30svh); }
+  .winner-buttons { gap: 10px; }
+  .winner-buttons .button-main { width: 100%; }
+  .winner-buttons .button-quiet { flex: 1; min-height: 52px; white-space: nowrap; }
+}
+
+/* --------------------------------------------------------- Celular horizontal */
+/* Muy bajo: se quita lo que no hace falta para jugar (título, QR, nombres). */
+
+@media (min-aspect-ratio: 1/1) and (max-height: 500px) {
+  .host > .lights { --h: 24px; }
+  .stage { --forest: 13rem; gap: 8px; padding: 28px 12px 8px max(12px, env(safe-area-inset-left)); }
+  .stage-tools { inset: 26px 4px auto max(4px, env(safe-area-inset-left)); }
+  .tool { min-width: 46px; min-height: 46px; }
+  .tool span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .stage-action { gap: 8px; }
+  .stage-action .button { min-height: 52px; font-size: 1.25rem; border-radius: 16px; }
+  .stage-action p { font-size: .9375rem; line-height: 1.2; }
+  .machine-space { place-items: start center; }
+  .machine { --d: min(80cqw, 64cqh); }
+  .crank { --w: max(var(--d) * .5, 92px); }
+
+  .side { grid-template-rows: minmax(0, 1fr) auto; gap: 8px; padding: 30px max(14px, env(safe-area-inset-right)) 8px 14px; overflow-y: auto; }
+  .host[data-status='waiting'] .side { grid-template-rows: auto auto; align-content: start; }
+  .side-title { display: none; }
+  .lobby { grid-template-rows: auto auto; gap: 12px 18px; min-height: auto; }
+  .lobby-players { display: block; min-height: auto; padding-top: 10px; }
+  .lobby-players ul { overflow: visible; }
+  .lobby-qr { width: min(56vh, 22vw); }
+  .lobby-step { font-size: 1.0625rem; line-height: 1.25; }
+  .lobby-code { margin: 2px 0 6px; font-size: 2.75rem; }
+  .lobby-label { margin-bottom: 6px; font-size: 1rem; }
+  .lobby-players li { font-size: 1.0625rem; }
+  .pattern { min-height: 44px; padding: 4px 12px; font-size: 1rem; }
+
+  .live { gap: 8px; }
+  .history { min-height: 0; }
+  .history li { --s: 36px; }
+  .history li:first-child { --s: 54px; }
+  .history-name { display: none; }
+  #history:empty::before { font-size: 1.0625rem; }
+  .counter { font-size: 1rem; }
+  .counter strong { display: inline; font-size: 2rem; }
+  .board { gap: 3px; }
+  .board-letter, .board-cell { border-radius: 6px; }
+
+  .strip { flex-wrap: nowrap; gap: 10px; padding-top: 8px; }
+  .strip-qr, #strip-patterns { display: none; }
+  .strip-code { font-size: 1.5rem; }
+  .strip-info { font-size: .9375rem; line-height: 1.15; }
+  .strip-buttons { flex-wrap: nowrap; }
+  .strip-buttons .button { min-height: 44px; font-size: .9375rem; }
+
+  .check { gap: 24px; padding: 12px max(16px, env(safe-area-inset-right)) 12px max(16px, env(safe-area-inset-left)); }
+  .check-sheet { width: min(68vh, 42vw); padding: 8px; border-radius: 16px; }
+  .check-card span { border-radius: 8px; }
+  .check-text { gap: 10px; }
+  .check-text h2 { font-size: 1.625rem; }
+  .check-verdict { min-height: 0; }
+  .check-detail { min-height: 2.8em; font-size: 1.0625rem; line-height: 1.3; }
+  .check .button-main { min-height: 52px; font-size: 1.25rem; }
+
+  /* El cartón a la izquierda; nombre y botones a la derecha. */
+  .winner { padding: 10px 16px; }
+  .winner-box { grid-template-columns: auto minmax(0, auto); align-content: center; column-gap: 28px; row-gap: 6px; }
+  .winner-card { grid-area: 1 / 1 / span 4; align-self: center; width: min(72vh, 36vw); }
+  .winner-shout, .winner h2, #winner-detail, .winner-buttons { grid-column: 2; }
+  .winner h2 { font-size: min(2.75rem, 15vh); }
+  #winner-detail { font-size: 1.125rem; }
+  .winner-buttons { gap: 8px; }
+  .winner-buttons .button-main { width: 100%; min-height: 52px; font-size: 1.25rem; }
+  .winner-buttons .button-quiet { flex: 1; min-height: 44px; white-space: nowrap; }
 }

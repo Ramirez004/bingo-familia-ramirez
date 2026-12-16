@@ -1,6 +1,6 @@
 # Bingo Familia Ramirez · 75 balotas
 
-La balotera va en una tablet o computador; cada jugador lleva su cartón en el celular.
+La balotera va en un computador, una tablet o un celular; cada jugador lleva su cartón en el suyo.
 HTML, CSS y JavaScript sin frameworks ni compilación. Supabase guarda las salas y sincroniza todo en vivo.
 
 ## Configuración
@@ -53,16 +53,17 @@ select jobname, schedule, active from cron.job;
 ## Cómo se juega
 
 1. El anfitrión abre la balotera, elige con qué se gana y crea la sala.
-2. Los jugadores escanean el QR (o escriben el código), ponen su nombre y reciben su cartón.
+2. Los jugadores escanean el QR (o escriben el código), ponen su nombre y reciben su cartón. Antes de empezar, la **✕** junto a un nombre saca a esa persona de la sala; si fue un error, puede volver a entrar.
 3. El anfitrión inicia la partida y **gira la perilla**: se agarra con el dedo o el mouse y se le da una vuelta en círculo. Tras un instante de suspenso sale la balota.
-   También gira al mantener presionados **ESPACIO**, el botón o la esfera. Con la balota grande en pantalla, un toque la cierra antes de tiempo.
+   También gira al mantener presionados **ESPACIO**, el botón o la esfera (en el celular vertical, la perilla o el botón; deslizando hacia abajo está el tablero). Con la balota grande en pantalla, un toque la cierra antes de tiempo.
 4. Cada jugador marca su cartón **a mano**. Puede marcar cualquier casilla: nada le avisa si se le pasó una o si marcó una que no ha salido.
-5. El primero que toque **¡BINGO!** detiene el juego y su cartón se verifica en la pantalla grande, casilla por casilla:
-   - **Todas salieron:** bingo confirmado, se anuncia al ganador y termina la ronda.
+5. El primero que toque **¡BINGO!** detiene el juego y su cartón se verifica en la pantalla del anfitrión, casilla por casilla:
+   - **Todas salieron:** bingo confirmado y se anuncia al ganador. Con **Seguir jugando** se siguen sacando balotas para buscar otro ganador, con los mismos cartones; quien ya ganó no vuelve a cantar en esa ronda.
    - **Falta alguna:** el juego sigue para todos, con sus marcas intactas, también para quien cantó.
 
 | Botón | Qué hace |
 | --- | --- |
+| Seguir jugando | Después de un ganador: la misma partida continúa con las balotas que ya salieron |
 | Nueva ronda | Mismos jugadores, cartones nuevos, tablero en cero |
 | Reiniciar sala | Saca a todos los jugadores; el código y el QR no cambian |
 | Cerrar sala | Termina la sala y el código deja de funcionar |

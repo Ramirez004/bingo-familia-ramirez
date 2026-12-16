@@ -154,8 +154,9 @@ export class BallMachine {
 
   frame(time) {
     requestAnimationFrame((next) => this.frame(next));
+    const real = (time - this.lastTime) / 1000;
     // Máximo 50 ms por cuadro: al volver de otra pestaña no hay un salto enorme.
-    const elapsed = Math.min((time - this.lastTime) / 1000, 0.05);
+    const elapsed = Math.min(real, 0.05);
     this.lastTime = time;
     if (this.isStill) return;
 
@@ -169,7 +170,8 @@ export class BallMachine {
     }
     if (this.targetSpin === 0 && !this.catch) this.restTime += elapsed;
     for (const flake of this.flakes) this.moveFlake(flake, elapsed);
-    if (this.catch) this.moveCaught(elapsed);
+    // La balota que sale sí va con el reloj: en un celular lento no se demora más.
+    if (this.catch) this.moveCaught(real);
     this.draw();
   }
 
