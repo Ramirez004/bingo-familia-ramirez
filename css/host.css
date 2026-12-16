@@ -409,6 +409,11 @@ html { font-size: clamp(16px, 1.15vw, 28px); }
 }
 .lobby .ways-card { box-shadow: none; }
 .lobby .ways-text strong { color: var(--gold); }
+/* En pantalla ancha el cartoncito toma el alto que haya libre, descontando su texto. */
+@media (min-aspect-ratio: 1/1) and (min-height: 501px) {
+  .lobby .ways { container-type: size; width: clamp(10.5rem, 24vh, 16.5rem); grid-template-columns: 100%; }
+  .lobby .ways > * { --w: min(100cqw, (100cqh - 4.2rem) / 1.21); }
+}
 .lobby-step { font-size: 1.25rem; color: var(--panel-text); }
 .lobby-step strong { color: #fff; overflow-wrap: anywhere; }
 .lobby-code {
