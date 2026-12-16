@@ -3,8 +3,8 @@
 // Supabase → Project Settings → API (o "API Keys")
 // ============================================================================
 
-export const SUPABASE_URL = 'https://TU-PROYECTO.supabase.co';
-export const SUPABASE_ANON_KEY = 'TU-ANON-KEY';
+export const SUPABASE_URL = 'https://osbssjldcdzddlutfqpv.supabase.co';
+export const SUPABASE_ANON_KEY = 'sb_publishable_ZYH4TUQoRRYpZK-DvDeV2w_5wfPt4WA';
 
 // La anon key (o la nueva "publishable key", sb_publishable_...) es pública por
 // diseño: puede ir en el repositorio. La protección la dan las reglas de
