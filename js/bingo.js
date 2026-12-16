@@ -82,11 +82,13 @@ export function remainingNumbers(called) {
 // ningún número en común, y en total cada número está en la misma cantidad de
 // tablas. Así ninguna es mejor que otra.
 
-const MAX_TABLES = 324; // alcanza para los 300 jugadores que caben en una sala
+const MIN_TABLES = 120; // las que se ofrecen siempre (múltiplo de 3: van en tríos)
+const SPARE_TABLES = 60; // libres que quedan como mínimo, aunque llegue mucha gente
+const MAX_TABLES = 360;  // alcanza para los 300 jugadores que caben en una sala
 
 /** Cuántas tablas se ofrecen: siempre sobran, para que el último también escoja. */
 export const tableCount = (players) =>
-  Math.min(MAX_TABLES, Math.max(48, Math.ceil((players + 12) / 12) * 12));
+  Math.min(MAX_TABLES, Math.max(MIN_TABLES, Math.ceil((players + SPARE_TABLES) / 12) * 12));
 
 export const tableSeed = (room) => `${room.id}:${room.round}`;
 
