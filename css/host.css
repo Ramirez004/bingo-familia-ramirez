@@ -14,20 +14,22 @@ html { font-size: clamp(16px, 1.15vw, 28px); }
 .setup {
   --forest: 60vh;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   place-items: center;
   min-height: 100dvh;
-  padding: 24px;
+  padding: 16px;
 }
 .setup-box {
   display: grid;
-  gap: 20px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: clamp(12px, 3vh, 20px);
   width: min(100%, 480px);
-  padding: 32px;
+  padding: min(32px, 6vw, 6vh);
   border-radius: 24px;
   background: var(--paper);
   box-shadow: 0 8px 0 #c9dde1;
 }
-.setup-box .family { color: var(--candy); font-size: min(2.5rem, 9vw); white-space: nowrap; }
+.setup-box .family { color: var(--candy); font-size: min(2.5rem, 7.3vw); white-space: nowrap; }
 .setup-box .patterns { --on: var(--ink); --on-text: #fff; }
 .setup-back { justify-self: center; padding: 8px; color: inherit; font-weight: 600; }
 
